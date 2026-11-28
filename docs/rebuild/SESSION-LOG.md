@@ -32,7 +32,7 @@
 - クラフトバンクにある「終日」の切替、確定・仮予定、協力会社、最少・最大人数、色ラベルは未対応
 
 ### 検証結果
-- `npx tsc --noEmit` エラーなし / `npm run build` 成功(/pc/schedules First Load 135 kB 前後)
+- `npx tsc --noEmit` エラーなし / `npm run build` 成功(/pc/schedules First Load 134 kB。途中 zod が画面側に混ざり 148 kB になったため、定数を types.ts に移して解消)
 - 見本データ(demo)で確認: 6/1〜6/12 で既存の予定がある案件 → 「0 日分(11 日は作りません)」、
   予定のない案件 → 「11 日分」、5/25〜5/31 で作成 → 手配表に 6 日分(日曜を除く)が並ぶ
 

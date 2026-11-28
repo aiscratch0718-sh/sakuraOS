@@ -56,7 +56,8 @@ import {
   setScheduleRequiredCount,
   unassignScheduleMember,
 } from "@/features/schedules/actions";
-import { MAX_PERIOD_DAYS, type ScheduleActionResult } from "@/features/schedules/schemas";
+import { MAX_PERIOD_DAYS } from "@/features/schedules/types";
+import type { ScheduleActionResult } from "@/features/schedules/schemas";
 import {
   conflictMembersByEntry,
   entriesByMemberDay,

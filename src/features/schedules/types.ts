@@ -11,6 +11,9 @@ export const ENTRY_KINDS: EntryKind[] = ["process", "fieldwork", "inspection", "
 /** 必要人数の上限(画面の ± と Server Action の検証で共通) */
 export const MAX_REQUIRED_COUNT = 20;
 
+/** 期間でまとめて作るときの上限日数(約 3 か月。誤って長期間を指定したときの歯止め)。画面と Server Action の検証で共通 */
+export const MAX_PERIOD_DAYS = 93;
+
 /** 予定の状態(schedule_entries.status) */
 export type EntryStatus = "planned" | "confirmed" | "done" | "cancelled";
 export const ENTRY_STATUSES: EntryStatus[] = ["planned", "confirmed", "done", "cancelled"];

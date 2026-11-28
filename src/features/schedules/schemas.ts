@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ENTRY_KINDS, MAX_REQUIRED_COUNT } from "./types";
+import { ENTRY_KINDS, MAX_PERIOD_DAYS, MAX_REQUIRED_COUNT } from "./types";
 
 export { MAX_REQUIRED_COUNT };
 
@@ -24,9 +24,6 @@ export const CreateEntrySchema = z.object({
   memo: z.string().trim().max(2000),
 });
 export type CreateEntryInput = z.infer<typeof CreateEntrySchema>;
-
-/** 期間でまとめて作るときの上限日数(約 3 か月。誤って長期間を指定したときの歯止め) */
-export const MAX_PERIOD_DAYS = 93;
 
 /**
  * 期間(開始日〜終了日)でまとめて作成する。
