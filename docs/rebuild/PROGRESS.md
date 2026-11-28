@@ -15,10 +15,10 @@
 - **デザインの固定基準**: リポジトリ直下 `DESIGN.md`(全ページが従う。旧 design-system-tokens.md は不採用)
 - **✅ 手配表のデザイン確定**: 2026-11-28 畠中様が v3 の **A 配置盤** を選択。S35 で `/pc/schedules` の初期表示として本制作済み(週間表・人別の表は表示切替で残す)。見本は `design/proposals/2026-11-28_schedule-3options-v3.html`
 - **踏襲状況の一覧**: `docs/rebuild/CRAFTBANK-PARITY.md`
-- **0014_schedules**: 記録上は 2026-11-28 に本番 Supabase へ適用済み(S34 までの記載に「適用済み」と「承認後に適用」が混在していた。**S35 では未確認** — 次セッションの最初に Supabase の migration 一覧で確かめる)
+- **0014_schedules**: **本番 Supabase(SakuraOS)に適用済み**。2026-11-28 に migration 一覧で確認(version `20261128081326`、`schedule_entries` / `schedule_assignments` あり、RLS 有効)。そのため本番の /pc/schedules は見本データではなく実データ(live モード)で動く
 - **未 push**: ブランチ `claude/project-resume-331bf9`(作業ツリー `.claude/worktrees/project-resume-331bf9`)。push は畠中様が実行予定
 - **次セッションでやること**:
-  1. 0014 の本番適用状況を確認 → ログインした状態で配置盤の保存動作(入れる / 外す / 移す / 残す)を実データで確認
+  1. ログインした状態で配置盤の保存動作(入れる / 外す / 移す / 残す)を実データで確認(0014 は適用済みを確認済み)
   2. 配置盤の残り: マウスでのドラッグ操作・キーボード操作の実機確認、辛口検証の再採点(DESIGN.md §11)
   3. 次のクラフトバンク機能(日報の項目拡張 / 案件の出来高・人工予実)
 - **最新デプロイ**: `e5facda`(本番疎通確認済 `{ok:true, elapsedMs:62}`)

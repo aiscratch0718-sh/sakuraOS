@@ -10,7 +10,7 @@
 | 2 | 日報一覧 | 実装済み | `pc/reports`、CSV、承認 `pc/approvals` |
 | 3 | 月カレンダー | なし | 週表示のみ |
 | 4 | 手配表(現場×日、必要人数、不足/競合警告) | 実装済み(実データでの保存は未確認) | S30 画面 / S31 保存対応 / S35 で初期表示を「配置盤」(1 日ずつ駒を置く)に。週間表は `?view=site` |
-| 5 | ホワイトボード(人×日、一括割当) | 実装済み(DB 未適用) | `pc/schedules?view=member`、一括割当も保存対応 |
+| 5 | ホワイトボード(人×日、一括割当) | 実装済み(実データでの保存は未確認) | `pc/schedules?view=member`、一括割当も保存対応 |
 | 6 | 予定の詳細 | 一部 | 人員入替・必要人数変更・予定の追加/削除・状態/メモ表示は保存対応。繰り返し・色ラベル編集・地図・工程名や時間の編集・報告作成は未 |
 | 7 | 案件一覧(状態・元請・請負金額・人工・出来高・粗利) | mockのみ | `pc/projects`。登録は実データ |
 | 8 | 案件詳細(出来高・人工予実・フォルダ・コピー) | 一部 | `pc/projects/[id]`。出来高・人工予実・写真フォルダ・コピーなし |
@@ -28,7 +28,7 @@
 | 20 | 原価管理 | 一部 | `pc/cost` は mock、`pc/expense` は実データ |
 | 21 | 権限 / 2FA | 一部 | 5 ロール判定あり。2FA なし |
 
-## 手配表の DB 化(S31 で実装、本番未適用)
+## 手配表の DB 化(S31 で実装、0014 は本番適用済み — 2026-11-28 確認)
 
 - テーブル: `schedule_entries`(予定)/ `schedule_assignments`(割り当て)— `supabase/migrations/0014_schedules.sql`
 - 書き込み: `src/features/schedules/actions.ts`(Server Actions)、読み込み: `src/features/schedules/queries.ts`
