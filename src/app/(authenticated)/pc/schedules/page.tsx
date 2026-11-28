@@ -17,7 +17,10 @@ export const dynamic = "force-dynamic";
 const EDIT_ROLES = ["leader", "office", "ceo", "system"];
 
 /**
- * スケジュール画面(PC desktop 版)= 手配表 + ホワイトボード。
+ * スケジュール画面(PC desktop 版)= 配置盤 + 週間表 + 人別の表。
+ *
+ * 初期表示は「配置盤」(1 日ずつ、人を駒として現場へ置く。DESIGN.md §9・§10 の案A)。
+ * 週間表・人別の表は表示切替で開く(予定の一覧・印刷・CSV 出力はこちら)。
  *
  * 参照画像「スケジュール.png」準拠:
  *  - 上部: 週ナビ + 絞り込み(案件 / 職長 / 工程タイプ / 警告のみ)+ 表示切替
@@ -29,7 +32,7 @@ const EDIT_ROLES = ["leader", "office", "ceo", "system"];
  *    編集は src/features/schedules/actions.ts の Server Action で保存する(mode = "live")
  *  - テーブル未作成の環境では見本データで表示する(mode = "demo"、画面内のみ・保存なし)
  *
- * URL: ?week=YYYY-MM-DD(その週の月曜に丸める)&view=member(ホワイトボード)
+ * URL: ?week=YYYY-MM-DD(その週の月曜に丸める)&view=site(週間表)/ view=member(人別の表)。指定なしは配置盤
  */
 export default async function SchedulesPage({
   searchParams,
@@ -38,7 +41,7 @@ export default async function SchedulesPage({
 }) {
   const session = await requireSession();
   const { view, week } = await searchParams;
-  const initialView: ViewMode = view === "member" ? "member" : "site";
+  const initialView: ViewMode = view === "member" ? "member" : view === "site" ? "site" : "board";
   const canEdit = EDIT_ROLES.includes(session.role);
 
   // 日本時間の今日(Vercel は UTC で動くため timeZone を明示)

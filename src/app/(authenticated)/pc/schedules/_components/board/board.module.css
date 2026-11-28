@@ -1,0 +1,810 @@
+/*
+ * 配置盤(手配表 A 案)の見た目。
+ * 基準: DESIGN.md §2(余白 4px 刻み・角丸 6px まで・意味色は文字と併記)/ §9・§10(配置盤)。
+ * 色と書体はこの画面だけに閉じるため、Tailwind の共通トークンではなく CSS Modules に置いている。
+ */
+
+.root {
+  --ink: #16202e;
+  --sub: #5d6675;
+  --paper: #f6f7f5;
+  --grid: #e6e9e4;
+  --card: #fff;
+  --line: #dfe3dd;
+  --shu: #d9411e; /* 不足(線・面) */
+  --shu-text: #b8320f; /* 不足(文字。白地で 4.5:1 以上) */
+  --ochre: #b7791f; /* 重複(線) */
+  --ochre-text: #8a5a00; /* 重複(文字。淡い地で 4.5:1 以上) */
+  --ok: #1f5e38;
+
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  background-color: var(--paper);
+  /* 方眼 = 配置盤の盤面。24px は列・駒の余白の基準と同じ */
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+/* :where で詳細度を 0 にし、個々のボタンの色指定(.coachGo など)が必ず勝つようにする */
+:where(.root) button {
+  font: inherit;
+  color: inherit;
+}
+.root :focus-visible {
+  outline: 2px solid #2348d3;
+  outline-offset: 2px;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 見出し ---------- */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 24px;
+  background: rgba(246, 247, 245, 0.94);
+  border-bottom: 1px solid var(--line);
+}
+.title {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+.brief {
+  flex: 1;
+  min-width: 240px;
+  color: var(--sub);
+  word-break: auto-phrase;
+}
+.brief strong {
+  color: var(--shu-text);
+}
+.help {
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.help:hover {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* ---------- 日付 ---------- */
+.days {
+  display: flex;
+  gap: 4px;
+  padding: 12px 24px 0;
+  overflow-x: auto;
+}
+.day {
+  flex: 1 0 104px;
+  padding: 8px 12px 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.dayDate {
+  display: block;
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.dayDate small {
+  font-size: 12px;
+  font-weight: 500;
+}
+.daySub {
+  display: block;
+  font-size: 12px;
+  color: var(--sub);
+}
+.dayFlag {
+  display: block;
+  min-height: 17px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--shu-text);
+}
+.gauge {
+  display: block;
+  position: relative;
+  height: 4px;
+  margin-top: 6px;
+  background: #e7e9e4;
+  overflow: hidden;
+}
+.gauge span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--ink);
+}
+.dayShort .gauge span {
+  background: var(--shu);
+}
+.day[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.day[aria-pressed="true"] .daySub {
+  color: #c9cfd8;
+}
+.day[aria-pressed="true"] .dayFlag {
+  color: #ffb39e;
+}
+.day[aria-pressed="true"] .gauge {
+  background: #3a4556;
+}
+.day[aria-pressed="true"] .gauge span {
+  background: #fff;
+}
+.day[aria-pressed="true"].dayShort .gauge span {
+  background: #ff7a59;
+}
+.dayToday {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 2px;
+}
+
+/* ---------- やること ---------- */
+.todoWrap {
+  padding: 14px 24px 16px;
+  border-top: 1px solid var(--ink);
+}
+.todoHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.todoHead small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sub);
+}
+.todo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.todoItem {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--shu);
+}
+.todoDup {
+  border-left-color: var(--ochre);
+}
+.todoNo {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.todoText b {
+  display: block;
+  font-size: 15px;
+  line-height: 1.4;
+  word-break: auto-phrase;
+}
+.todoText span {
+  display: block;
+  font-size: 12px;
+  color: var(--sub);
+}
+.todoActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.act {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--ink);
+  background: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.act:hover {
+  background: var(--ink);
+  color: #fff;
+}
+.todoNone {
+  font-size: 12px;
+  color: var(--sub);
+}
+.todoDone {
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid #cfe3d6;
+  border-left: 4px solid #2b7a4b;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+/* ---------- 盤面 ---------- */
+.stage {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+.tray {
+  padding: 16px;
+  border-right: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.6);
+}
+.tray h3 {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.tray p {
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.trayDrop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 80px;
+  padding: 4px;
+  border: 1px dashed transparent;
+}
+.trayEmpty {
+  padding: 12px 4px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.over {
+  border-color: var(--ink);
+  background: #fff;
+}
+.back {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 8px;
+  border: 1.5px dashed var(--ink);
+  background: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.boardScroll {
+  overflow-x: auto;
+  padding: 16px 20px 24px;
+}
+.lanesWrap {
+  position: relative;
+  min-width: min-content;
+}
+.lanes {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(184px, 1fr);
+  gap: 14px;
+}
+.lane {
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ink);
+}
+.laneShort {
+  border-top-color: var(--shu);
+}
+.laneConflict {
+  border-top-color: var(--ochre);
+}
+.laneOff {
+  border-top-color: #c7ccc5;
+  background: #fafbf9;
+}
+.laneHead {
+  display: flex;
+  flex-direction: column;
+  min-height: 132px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.laneHead h3 {
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.35;
+  word-break: auto-phrase;
+}
+.laneMeta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.need {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.need b {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+}
+.need span {
+  font-size: 12px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.laneShort .need b,
+.laneShort .need span {
+  color: var(--shu-text);
+}
+.laneShort .need span {
+  font-weight: 700;
+}
+.detail {
+  margin-left: auto;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--sub);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.detail:hover {
+  color: var(--ink);
+}
+.slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  padding: 10px;
+  border: 1px dashed transparent;
+}
+.offMsg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 12px;
+  color: var(--sub);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- 駒 ---------- */
+.tok {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+button.tok {
+  cursor: grab;
+}
+button.tok:hover {
+  border-color: var(--ink);
+}
+.tok[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.tokLead .face {
+  background: var(--shu-text);
+}
+.tokName {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.tokRole {
+  display: block;
+  font-size: 11px;
+  color: var(--sub);
+}
+.tokDup {
+  border-color: var(--ochre);
+  background: #fff8ec;
+}
+.tokDup .tokRole {
+  color: var(--ochre-text);
+  font-weight: 700;
+}
+
+/* ---------- 空き枠 ---------- */
+.slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1.5px dashed var(--shu);
+  background: repeating-linear-gradient(-45deg, #fff 0 8px, #fff4f0 8px 16px);
+  color: var(--shu-text);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+button.slot {
+  cursor: pointer;
+}
+button.slot:hover {
+  background: #ffe8e0;
+}
+.slotReady {
+  background: repeating-linear-gradient(-45deg, #fff 0 8px, #ffd9cc 8px 16px);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+/* 定員に達している現場へ、定員を超えて置く(選択中だけ出る) */
+.slotExtra {
+  border-color: var(--sub);
+  background: #fff;
+  color: var(--sub);
+  font-weight: 500;
+}
+button.slotExtra:hover {
+  background: #f1f3ef;
+  color: var(--ink);
+}
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 3px rgba(217, 65, 30, 0.25);
+  }
+}
+
+/* ---------- 重複の線(配管) ---------- */
+.pipes {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.pipes path {
+  fill: none;
+  stroke: var(--ochre);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.pipeJoint {
+  fill: #fff;
+  stroke: var(--ochre);
+  stroke-width: 2.5;
+}
+.pipeLabelBox {
+  fill: #fff8ec;
+  stroke: var(--ochre);
+  stroke-width: 1;
+}
+.pipeLabel {
+  fill: var(--ochre-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* 選択中は画面下に案内バーが出るので、盤面の最下段が隠れないよう余白を足す */
+.picking {
+  padding-bottom: 72px;
+}
+.hint {
+  padding: 0 20px 20px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+/* ---------- 選択中の案内(画面下)---------- */
+.pickbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 80;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 14px max(16px, env(safe-area-inset-left, 0px)) calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+}
+.pickbar b {
+  color: #ffcfbf;
+}
+.pickActs {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.pickbar button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid #fff;
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pickbar button:hover {
+  background: #fff;
+  color: var(--ink);
+}
+
+/* ---------- 通知 ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  z-index: 90;
+  max-width: calc(100% - 32px);
+  padding: 12px 18px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.toastOn {
+  opacity: 1;
+}
+
+/* ---------- 使い方 ---------- */
+.coach {
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 0; /* 余白は .coachBody に持たせる(dialog 自身を押した = 背景を押した、と判定するため) */
+  border: 0;
+  background: #fff;
+  color: #16202e;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.coachBody {
+  padding: 24px;
+}
+.coach::backdrop {
+  background: rgba(15, 20, 28, 0.55);
+}
+.coach h2 {
+  margin-bottom: 4px;
+  font-size: 20px;
+  font-weight: 900;
+}
+.coachLead {
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: #5d6675;
+}
+.coachSteps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.coachSteps li {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 12px;
+  align-items: start;
+  counter-increment: step;
+}
+.coachSteps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #16202e;
+  color: #fff;
+  font-weight: 900;
+}
+.coachSteps b {
+  display: block;
+  font-size: 15px;
+}
+.coachSteps p {
+  font-size: 13px;
+  color: #444;
+}
+.demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.demoTok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid #dfe3dd;
+  font-weight: 700;
+}
+.demoTok i {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #16202e;
+  color: #fff;
+  font-size: 10px;
+  font-style: normal;
+}
+.demoSlot {
+  padding: 4px 10px;
+  border: 1.5px dashed #d9411e;
+  background: repeating-linear-gradient(-45deg, #fff 0 6px, #fff4f0 6px 12px);
+  color: #b8320f;
+  font-weight: 700;
+}
+.demoLine {
+  width: 44px;
+  border-top: 3px solid #b7791f;
+}
+.coachGo {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 18px;
+  border: 0;
+  background: #16202e;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+/* ---------- スマホ・タブレット幅 ---------- */
+@media (max-width: 900px) {
+  .bar {
+    padding: 12px 14px;
+  }
+  .days {
+    padding: 10px 14px 0;
+  }
+  .todoWrap {
+    padding: 12px 14px 14px;
+  }
+  .todoItem {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .todoActs {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .act {
+    flex: 1 1 auto;
+    white-space: normal;
+  }
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tray {
+    padding: 12px 14px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .trayDrop {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .trayDrop .tok {
+    width: auto;
+    flex: 1 1 calc(50% - 6px);
+  }
+  .boardScroll {
+    padding: 12px 14px 20px;
+  }
+  .lanesWrap {
+    min-width: 0;
+  }
+  .lanes {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .laneHead {
+    min-height: 0;
+  }
+  /* 指で押す対象は 44px 以上(DESIGN.md §2-4) */
+  .help,
+  .pickbar button {
+    min-height: 44px;
+  }
+  .detail {
+    min-height: 44px;
+    padding: 0 4px;
+  }
+  /* 縦並びでは重複の線が駒の右外を通るため、その分の余白を空ける */
+  .slots {
+    padding-right: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slotReady {
+    animation: none;
+  }
+  .toast {
+    transition: none;
+  }
+}

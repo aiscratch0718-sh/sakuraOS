@@ -13,6 +13,7 @@ import {
   Cloud,
   CloudSun,
   Download,
+  Grip,
   HardHat,
   LayoutGrid,
   LoaderCircle,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { addDays } from "./_data/mock-schedules";
+import { PlacementBoard } from "./_components/board/PlacementBoard";
 import type {
   EntryKind,
   EntryStatus,
@@ -97,7 +99,8 @@ const STATUS_LABEL: Record<EntryStatus, string> = {
   cancelled: "中止",
 };
 
-export type ViewMode = "site" | "member";
+/** board = 配置盤(1 日ずつ駒を置く)/ site = 週間表(現場 × 日)/ member = 人別の表(人 × 日) */
+export type ViewMode = "board" | "site" | "member";
 
 /* ============================================================
    メイン
@@ -111,7 +114,7 @@ export function SchedulesClient({
   sites,
   members,
   initialEntries,
-  initialView = "site",
+  initialView = "board",
 }: {
   /** live = DB に保存 / demo = 見本データ(画面内のみ) */
   mode: ScheduleMode;
@@ -124,7 +127,7 @@ export function SchedulesClient({
   sites: Site[];
   members: Member[];
   initialEntries: ScheduleEntry[];
-  /** URL の ?view=member から渡される初期表示 */
+  /** URL の ?view=site / ?view=member から渡される初期表示(指定なしは配置盤) */
   initialView?: ViewMode;
 }) {
   const router = useRouter();
@@ -146,9 +149,9 @@ export function SchedulesClient({
    * 楽観更新 + 失敗時の巻き戻し。
    * 1) 画面を先に変える 2) 保存 3) 失敗したら直前の状態に戻し、サーバーの最新で取り直す
    */
-  const mutate = (action: ScheduleAction, save: () => Promise<ScheduleActionResult>) => {
+  const mutate = (action: ScheduleAction | ScheduleAction[], save: () => Promise<ScheduleActionResult>) => {
     const snapshot = entriesRef.current;
-    dispatch(action);
+    for (const a of Array.isArray(action) ? action : [action]) dispatch(a);
     setSaveError(null);
     if (mode === "demo") return;
     startSaving(async () => {
@@ -173,13 +176,13 @@ export function SchedulesClient({
   const goTo = (week: string | null, nextView: ViewMode = view) => {
     const q = new URLSearchParams();
     if (week) q.set("week", week);
-    if (nextView === "member") q.set("view", "member");
+    if (nextView !== "board") q.set("view", nextView);
     const qs = q.toString();
     router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
   const changeView = (v: ViewMode) => {
     setView(v);
-    window.history.replaceState(null, "", `${pathname}?week=${weekStart}${v === "member" ? "&view=member" : ""}`);
+    window.history.replaceState(null, "", `${pathname}?week=${weekStart}${v === "board" ? "" : `&view=${v}`}`);
   };
   const [projectFilter, setProjectFilter] = useState("all");
   const [leaderFilter, setLeaderFilter] = useState("all");
@@ -344,6 +347,8 @@ export function SchedulesClient({
           </IconButton>
         </div>
 
+        {view !== "board" && (
+        <>
         <FilterSelect id="sch-project" label="案件" value={projectFilter} onChange={setProjectFilter}>
           <option value="all">すべて</option>
           {Array.from(new Set(weekEntries.map((e) => e.projectId))).map((id) => (
@@ -383,6 +388,8 @@ export function SchedulesClient({
           />
           警告のあるものだけ
         </label>
+        </>
+        )}
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {canEdit && (
@@ -403,17 +410,70 @@ export function SchedulesClient({
             今日
           </button>
           <div role="group" aria-label="表示切替" className="flex rounded-md border border-slate-300 p-0.5">
+            <ViewToggle active={view === "board"} onClick={() => changeView("board")} icon={Grip}>
+              配置盤
+            </ViewToggle>
             <ViewToggle active={view === "site"} onClick={() => changeView("site")} icon={LayoutGrid}>
-              手配表
+              週間表
             </ViewToggle>
             <ViewToggle active={view === "member"} onClick={() => changeView("member")} icon={Rows3}>
-              ホワイトボード
+              人別の表
             </ViewToggle>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_272px]">
+      {view === "board" && (
+        <PlacementBoard
+          key={weekStart}
+          canEdit={canEdit}
+          weekDates={weekDates}
+          today={today}
+          sites={sites}
+          members={members}
+          weekEntries={weekEntries}
+          onAssign={(entryId, memberId) =>
+            mutate({ type: "assign", entryId, memberIds: [memberId] }, () =>
+              assignScheduleMembers({ entryId, profileIds: [memberId] }),
+            )
+          }
+          onUnassign={(entryId, memberId) =>
+            mutate({ type: "unassign", entryId, memberId }, () => unassignScheduleMember({ entryId, profileId: memberId }))
+          }
+          onMove={(memberId, fromEntryId, toEntryId) =>
+            // 「入れる → 外す」の順。途中で失敗しても人が消えず、重複として画面に残る
+            mutate(
+              [
+                { type: "assign", entryId: toEntryId, memberIds: [memberId] },
+                { type: "unassign", entryId: fromEntryId, memberId },
+              ],
+              async () => {
+                const added = await assignScheduleMembers({ entryId: toEntryId, profileIds: [memberId] });
+                if (!added.ok) return added;
+                return unassignScheduleMember({ entryId: fromEntryId, profileId: memberId });
+              },
+            )
+          }
+          onKeepOnly={(memberId, _keepEntryId, removeEntryIds) =>
+            mutate(
+              removeEntryIds.map((entryId) => ({ type: "unassign" as const, entryId, memberId })),
+              async () => {
+                for (const entryId of removeEntryIds) {
+                  const removed = await unassignScheduleMember({ entryId, profileId: memberId });
+                  if (!removed.ok) return removed;
+                }
+                return { ok: true };
+              },
+            )
+          }
+          onOpenEntry={setOpenEntryId}
+          onAddEntry={(projectId, date) => setAddTarget({ projectId, date })}
+        />
+      )}
+
+      <div
+        className={`grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_272px] ${view === "board" ? "hidden" : ""}`}
+      >
         {/* 中央: 表 */}
         <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
           {view === "member" && (

@@ -8,17 +8,19 @@
 
 ## 🎯 現在のステータス
 
-- **進行中フェーズ**: 🎯 **クラフトバンク機能の踏襲(ブランチ `feature/craftbank-parity`、未 push)**
-- **完了タスク**: 58 / 約 138
+- **進行中フェーズ**: 🎯 **クラフトバンク機能の踏襲(ブランチ `claude/project-resume-331bf9` = `feature/craftbank-parity` + S35、未 push)**
+- **完了タスク**: 59 / 約 138
 - **最終更新**: 2026-11-28
-- **最終セッション ID**: **S34(手配表デザイン v3:やることリスト・押すだけで解決・使い方案内)**
+- **最終セッション ID**: **S35(手配表 A案「配置盤」を /pc/schedules に本制作)**
 - **デザインの固定基準**: リポジトリ直下 `DESIGN.md`(全ページが従う。旧 design-system-tokens.md は不採用)
-- **⏸ 畠中様の選択待ち**: 手配表の3案 v3 `design/proposals/2026-11-28_schedule-3options-v3.html`(A 配置盤 / B 点で読む週間表 / C 宮城マップ。v2 に使い方の分かりやすさを追加)。v1 は不採用。選ばれるまで src/ の作り直しはしない
+- **✅ 手配表のデザイン確定**: 2026-11-28 畠中様が v3 の **A 配置盤** を選択。S35 で `/pc/schedules` の初期表示として本制作済み(週間表・人別の表は表示切替で残す)。見本は `design/proposals/2026-11-28_schedule-3options-v3.html`
 - **踏襲状況の一覧**: `docs/rebuild/CRAFTBANK-PARITY.md`
-- **0014_schedules**: 2026-11-28 に本番 Supabase へ適用済み(コーディネーター側の Supabase 連携で実施)。画面コードはブランチ `feature/craftbank-parity` のみ(push は畠中様が実行予定)
+- **0014_schedules**: 記録上は 2026-11-28 に本番 Supabase へ適用済み(S34 までの記載に「適用済み」と「承認後に適用」が混在していた。**S35 では未確認** — 次セッションの最初に Supabase の migration 一覧で確かめる)
+- **未 push**: ブランチ `claude/project-resume-331bf9`(作業ツリー `.claude/worktrees/project-resume-331bf9`)。push は畠中様が実行予定
 - **次セッションでやること**:
-  1. 畠中様の承認後、0014 を本番に適用(手順は SESSION-LOG S31「本番適用の手順」)→ 実データで保存動作を確認
-  2. 次のクラフトバンク機能(日報の項目拡張 / 案件の出来高・人工予実)
+  1. 0014 の本番適用状況を確認 → ログインした状態で配置盤の保存動作(入れる / 外す / 移す / 残す)を実データで確認
+  2. 配置盤の残り: マウスでのドラッグ操作・キーボード操作の実機確認、辛口検証の再採点(DESIGN.md §11)
+  3. 次のクラフトバンク機能(日報の項目拡張 / 案件の出来高・人工予実)
 - **最新デプロイ**: `e5facda`(本番疎通確認済 `{ok:true, elapsedMs:62}`)
 - **公開 URL**: `https://sakura-os-bice.vercel.app`(Vercel Auth 撤廃済み、外部 share 可)
 - **Cron 稼働状況**: 毎週月曜 09:00 JST に `/api/keepalive` 自動実行(次回 2026-06-29 月 09:00)
