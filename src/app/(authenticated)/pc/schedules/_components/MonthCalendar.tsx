@@ -1,37 +1,26 @@
 "use client";
 
 import { useMemo } from "react";
-import type { ScheduleEntry, Site } from "@/features/schedules/types";
+import type { Member, ScheduleEntry, Site } from "@/features/schedules/types";
 import { addDays } from "../_data/mock-schedules";
 import { buildWeekBars, calendarGridStart, calendarWeeks } from "../_lib/calendar-logic";
+import { siteColor } from "../_lib/site-colors";
+import { entryTipData, fmtTipDate, useEntryTip } from "./EntryTooltip";
 
 const WEEKDAY = ["日", "月", "火", "水", "木", "金", "土"];
 /** 1 週に並べる帯の段数。超えた分は「+N」 */
 const MAX_LANES = 5;
 
 /**
- * 帯の色(案件ごと)。クラフトバンクの「色ラベル」に当たる機能はまだ無いため、
- * 案件の並び順で自動的に割り当てる。色だけでは区別できないので帯には必ず案件名を書く。
- */
-const BAR_COLORS = [
-  { bg: "#cfe8e0", fg: "#0b4f3c" },
-  { bg: "#ffe2bd", fg: "#6b3600" },
-  { bg: "#d6e6fb", fg: "#1c3f7a" },
-  { bg: "#fbdcdc", fg: "#8f1d1d" },
-  { bg: "#f7eaa6", fg: "#5c4a00" },
-  { bg: "#dff0c2", fg: "#37520a" },
-  { bg: "#d4eef2", fg: "#0b4a57" },
-  { bg: "#e4e7e5", fg: "#2b2b2b" },
-];
-
-/**
  * カレンダー(月表示)。案件ごとの予定を、日をまたぐ帯で見せる。
- * 帯を押すと予定の詳細、日付を押すとその日の手配表(人員割当)を開く。
+ * 帯にカーソルを合わせると詳細(案件・期間と時刻・職長・人数)、押すと予定の詳細、
+ * 日付を押すとその日の手配表(人員割当)を開く。
  */
 export function MonthCalendar({
   month,
   today,
   sites,
+  members,
   entries,
   onOpenEntry,
   onOpenDay,
@@ -40,15 +29,16 @@ export function MonthCalendar({
   month: string;
   today: string;
   sites: Site[];
+  members: Member[];
   /** 表示範囲(前後の月の端の日を含む)の予定 */
   entries: ScheduleEntry[];
   onOpenEntry: (entryId: string) => void;
   onOpenDay: (date: string) => void;
 }) {
-  const siteById = useMemo(
-    () => new Map(sites.map((s, i) => [s.id, { site: s, color: BAR_COLORS[i % BAR_COLORS.length]! }])),
-    [sites],
-  );
+  const siteById = useMemo(() => new Map(sites.map((s) => [s.id, s])), [sites]);
+  const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+  const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  const tip = useEntryTip();
 
   const weeks = useMemo(() => {
     const gridStart = calendarGridStart(month);
@@ -111,16 +101,22 @@ export function MonthCalendar({
 
               <div className="grid min-h-[124px] grid-cols-7 content-start gap-y-1 pb-2 pt-1" style={{ gridAutoRows: "26px" }}>
                 {week.bars.map((bar) => {
-                  const info = siteById.get(bar.projectId);
-                  const name = info?.site.name ?? "(案件名なし)";
+                  const name = siteById.get(bar.projectId)?.name ?? "(案件名なし)";
                   const label = bar.title && bar.title !== name ? `${name} ${bar.title}` : name;
-                  const color = info?.color ?? BAR_COLORS[BAR_COLORS.length - 1]!;
+                  const color = siteColor(bar.projectId);
                   return (
                     <button
                       key={bar.key}
                       type="button"
                       onClick={() => onOpenEntry(bar.entryId)}
-                      title={label}
+                      {...tip.triggerProps(() => {
+                        const entry = entryById.get(bar.entryId);
+                        if (!entry) return null;
+                        const from = week.dates[bar.startCol]!;
+                        const to = week.dates[bar.endCol]!;
+                        const period = from === to ? fmtTipDate(from) : `${fmtTipDate(from)}〜${fmtTipDate(to)}`;
+                        return entryTipData(entry, label, period, memberById);
+                      })}
                       style={{
                         gridColumn: `${bar.startCol + 1} / ${bar.endCol + 2}`,
                         gridRow: bar.lane + 1,
@@ -152,6 +148,7 @@ export function MonthCalendar({
           ))}
         </div>
       </div>
+      {tip.node}
     </section>
   );
 }

@@ -38,6 +38,8 @@ import { addDays } from "./_data/mock-schedules";
 import { PlacementBoard } from "./_components/board/PlacementBoard";
 import { MonthCalendar } from "./_components/MonthCalendar";
 import { mondayOf, shiftMonth } from "./_lib/calendar-logic";
+import { siteColor } from "./_lib/site-colors";
+import { entryTipData, fmtTipDate, useEntryTip } from "./_components/EntryTooltip";
 import { scheduleFont } from "./_lib/schedule-font";
 import type {
   EntryKind,
@@ -147,6 +149,8 @@ export function SchedulesClient({
   }, [initialEntries]);
 
   const [isSaving, startSaving] = useTransition();
+  // ホワイトボードのマスにカーソルを合わせたときの詳細(手配表・カレンダーと同じ表示)
+  const whiteboardTip = useEntryTip();
   const [saveError, setSaveError] = useState<string | null>(null);
 
   /**
@@ -500,6 +504,7 @@ export function SchedulesClient({
           month={month}
           today={today}
           sites={sites}
+          members={members}
           entries={entries}
           onOpenEntry={setOpenEntryId}
           onOpenDay={openDay}
@@ -677,6 +682,7 @@ export function SchedulesClient({
                                 <EntryCard
                                   entry={e}
                                   projectName={p.name}
+                                  memberById={memberById}
                                   dim={dim}
                                   short={shortageIds.has(e.id)}
                                   conflict={conflictMap.has(e.id)}
@@ -763,18 +769,28 @@ export function SchedulesClient({
                                     </span>
                                   )}
                                   {list.map((e) => {
-                                    const meta = KIND_META[e.kind];
+                                    // マスは案件の色で塗る(どの現場に入っているかを色でも追えるように)
+                                    const color = siteColor(e.projectId);
                                     return (
                                       <button
                                         key={e.id}
                                         type="button"
                                         onClick={() => setOpenEntryId(e.id)}
-                                        className={`w-full rounded border px-1.5 py-1 text-left hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${meta.card}`}
+                                        {...whiteboardTip.triggerProps(() =>
+                                          entryTipData(
+                                            e,
+                                            `${projectById.get(e.projectId)?.name ?? ""} ${e.title}`,
+                                            fmtTipDate(e.date),
+                                            memberById,
+                                          ),
+                                        )}
+                                        style={{ backgroundColor: color.bg, color: color.fg }}
+                                        className="w-full rounded px-1.5 py-1 text-left hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
                                       >
-                                        <span className="block truncate text-[11px] font-semibold text-[#1b1b1b]">
+                                        <span className="block truncate text-xs font-bold">
                                           {shortName(projectById.get(e.projectId)?.name ?? "")}
                                         </span>
-                                        <span className="block truncate text-[11px] text-[#5e5e5e]">
+                                        <span className="block truncate text-[11px] font-medium opacity-90">
                                           {e.title} {e.start}
                                         </span>
                                       </button>
@@ -920,6 +936,8 @@ export function SchedulesClient({
         </aside>
       </div>
 
+      {whiteboardTip.node}
+
       {openEntry && (
         <EntryDialog
           entry={openEntry}
@@ -1028,6 +1046,7 @@ export function SchedulesClient({
 function EntryCard({
   entry,
   projectName,
+  memberById,
   dim,
   short,
   conflict,
@@ -1035,6 +1054,7 @@ function EntryCard({
 }: {
   entry: ScheduleEntry;
   projectName: string;
+  memberById: Map<string, Member>;
   dim: boolean;
   short: boolean;
   conflict: boolean;
@@ -1042,6 +1062,8 @@ function EntryCard({
 }) {
   const meta = KIND_META[entry.kind];
   const Icon = meta.icon;
+  // カーソルを合わせると、押さなくても中身(時刻・職長・入っている人)が分かる
+  const tip = useEntryTip();
 
   if (entry.kind === "off") {
     return (
@@ -1056,11 +1078,16 @@ function EntryCard({
     .join("、");
 
   return (
+    <>
     <button
       type="button"
       onClick={onOpen}
+      {...tip.triggerProps(() =>
+        entryTipData(entry, `${projectName} ${entry.title}`, fmtTipDate(entry.date), memberById),
+      )}
       aria-label={`${projectName} ${fmtMd(entry.date)} ${entry.title} ${entry.start}-${entry.end} 割当${entry.memberIds.length}名/必要${entry.requiredCount}名${status ? `(${status})` : ""}`}
-      className={`relative flex h-[76px] w-full flex-col justify-between rounded-lg border px-1.5 py-1 text-left transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${meta.card} ${
+      style={{ borderTopColor: siteColor(entry.projectId).bg }}
+      className={`relative flex h-[76px] w-full flex-col justify-between rounded-lg border border-t-4 border-[#e2e2e2] bg-white px-1.5 py-1 text-left transition hover:bg-[#f5f6f5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${
         short ? "ring-2 ring-[#e5484d]" : ""
       } ${dim ? "opacity-30" : ""}`}
     >
@@ -1083,6 +1110,8 @@ function EntryCard({
         {conflict && <TriangleAlert className="h-3.5 w-3.5 text-[#f08300]" aria-hidden />}
       </span>
     </button>
+    {tip.node}
+    </>
   );
 }
 
