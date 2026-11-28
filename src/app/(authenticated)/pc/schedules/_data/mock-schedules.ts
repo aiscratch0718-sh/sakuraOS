@@ -147,30 +147,13 @@ export function buildMockEntries(projects: ProjectRow[]): ScheduleEntry[] {
         return;
       }
 
-      const kind: EntryKind =
-        dow === 6 ? "move"
-          : seed % 9 === 4 ? "inspection"
-            : seed % 11 === 7 ? "meeting"
-              : seed % 3 === 0 ? "process"
-                : "fieldwork";
-
+      // 実際の現場と同じく、同じ工程が何日も続く(1 週間ごとに次の工程へ)。日替わりにはしない
+      const week = Math.floor(i / 7);
+      const kind: EntryKind = (idx + week) % 3 === 0 ? "process" : "fieldwork";
       const titles = PROCESS_TITLES[p.workType] ?? ["現場作業"];
-      const title =
-        kind === "inspection" ? "社内検査"
-          : kind === "meeting" ? "元請定例会議"
-            : kind === "move" ? "資材搬入・片付け"
-              : titles[seed % titles.length]!;
-
-      const [start, end] =
-        kind === "inspection" ? ["09:00", "12:00"]
-          : kind === "meeting" ? ["14:00", "15:30"]
-            : kind === "move" ? ["08:00", "12:00"]
-              : ["08:00", "17:00"];
-
-      const required =
-        kind === "meeting" ? 2
-          : kind === "inspection" || kind === "move" ? Math.min(3, teamIds.length)
-            : teamIds.length;
+      const title = titles[(idx + week) % titles.length]!;
+      const [start, end] = ["08:00", "17:00"];
+      const required = teamIds.length;
 
       entries.push({
         id, projectId: p.id, date, kind, title, start, end,

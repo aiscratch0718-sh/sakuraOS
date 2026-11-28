@@ -25,6 +25,9 @@ const TOAST_MS = 2600;
 type Picked = { memberId: string; fromEntryId: string | null };
 
 export type PlacementBoardProps = {
+  /** 表示する日(YYYY-MM-DD)。親が持ち、週の表の「人員割当」やカレンダーからも切り替える */
+  day: string;
+  onDayChange: (day: string) => void;
   /** 編集できるロールか(作業員は閲覧のみ) */
   canEdit: boolean;
   /** 表示中の週の 7 日(YYYY-MM-DD) */
@@ -39,7 +42,7 @@ export type PlacementBoardProps = {
   onUnassign: (entryId: string, memberId: string) => void;
   /** 現場から現場へ移す(入れる → 外す) */
   onMove: (memberId: string, fromEntryId: string, toEntryId: string) => void;
-  /** 重複の解消: keepEntryId だけに残し、removeEntryIds から外す */
+  /** 競合の解消: keepEntryId だけに残し、removeEntryIds から外す */
   onKeepOnly: (memberId: string, keepEntryId: string, removeEntryIds: string[]) => void;
   /** 予定の詳細(必要人数の変更・削除)を開く */
   onOpenEntry: (entryId: string) => void;
@@ -47,7 +50,9 @@ export type PlacementBoardProps = {
 };
 
 /**
- * 配置盤 = 1 日分の手配を「駒を置く」操作で行う画面(手配表 A 案)。
+ * 人員割当 = 手配表の「日」表示。1 日分の手配を「人を選んで現場の枠に置く」操作で行う。
+ * クラフトバンクの手配表にある「人員割当」(その日だけを開き、メンバーを現場へ割り当てる)に当たる。
+ * (S35 では「配置盤」という独立した画面だったが、実画面の確認を受けて手配表の中に位置づけ直した)
  *
  * 操作の入口は 3 つ(DESIGN.md §10):
  *  1. 上の「やること」を上から押す(押すだけで解決)
@@ -58,6 +63,8 @@ export type PlacementBoardProps = {
  * この部品は「どの操作をしたいか」を on〜 で伝えるだけにしている。
  */
 export function PlacementBoard({
+  day,
+  onDayChange,
   canEdit,
   weekDates,
   today,
@@ -71,7 +78,6 @@ export function PlacementBoard({
   onOpenEntry,
   onAddEntry,
 }: PlacementBoardProps) {
-  const [day, setDay] = useState(() => (weekDates.includes(today) ? today : weekDates[0]!));
   const [picked, setPicked] = useState<Picked | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [howTo, setHowTo] = useState<{ open: boolean; firstTime: boolean }>({ open: false, firstTime: false });
@@ -181,7 +187,7 @@ export function PlacementBoard({
         }
       : {};
 
-  /* ---------- 重複の線 ---------- */
+  /* ---------- 競合の線 ---------- */
   const lanesRef = useRef<HTMLDivElement>(null);
   const tokenEls = useRef(new Map<string, HTMLElement>());
   const conflicts = useMemo<PipeConflict[]>(() => {
@@ -225,7 +231,7 @@ export function PlacementBoard({
           {isDup && <span className={styles.tokNote}>{others.join("・")}にも配置</span>}
         </span>
         {isDup ? (
-          <span className={`${styles.badge} ${styles.badgeDup}`}>重複</span>
+          <span className={`${styles.badge} ${styles.badgeDup}`}>競合</span>
         ) : (
           <span className={styles.tokRole}>{member?.role ?? ""}</span>
         )}
@@ -254,7 +260,7 @@ export function PlacementBoard({
         className={className}
         draggable
         aria-pressed={isPicked}
-        aria-label={`${name}(${member?.role ?? ""})${isDup ? `、${others.join("・")}と重複` : ""}。押して選び、移す先の枠を押します`}
+        aria-label={`${name}(${member?.role ?? ""})${isDup ? `、${others.join("・")}と競合` : ""}。押して選び、移す先の枠を押します`}
         onClick={() => togglePick(memberId, fromEntryId)}
         onDragStart={(e) => {
           dragRef.current = { memberId, fromEntryId };
@@ -320,7 +326,7 @@ export function PlacementBoard({
             {lane.open > 0 ? (
               <span className={`${styles.badge} ${styles.badgeShort}`}>あと{lane.open}名</span>
             ) : lane.state === "conflict" ? (
-              <span className={`${styles.badge} ${styles.badgeDup}`}>重複あり</span>
+              <span className={`${styles.badge} ${styles.badgeDup}`}>競合あり</span>
             ) : (
               <span className={`${styles.badge} ${styles.badgeOk}`}>そろっています</span>
             )}
@@ -378,7 +384,7 @@ export function PlacementBoard({
     >
       <div className={styles.bar}>
         <h2 id="board-title" className={styles.title}>
-          配置盤
+          人員割当
         </h2>
         <p className={styles.brief} aria-live="polite">
           {summary.required === 0 ? (
@@ -388,7 +394,7 @@ export function PlacementBoard({
               {dayLabel}は
               {summary.missing > 0 && <strong> あと{summary.missing}名 必要</strong>}
               {summary.missing > 0 && summary.duplicates > 0 && "、"}
-              {summary.duplicates > 0 && <strong> {summary.duplicates}名が2現場に重複</strong>}
+              {summary.duplicates > 0 && <strong> {summary.duplicates}名が2現場に競合</strong>}
               。{canEdit ? "上の「やること」を上から押すか、待機中の人を空いた枠へ置いてください。" : ""}
             </>
           ) : (
@@ -415,7 +421,7 @@ export function PlacementBoard({
               className={`${styles.day} ${s.missing > 0 ? styles.dayShort : ""}`}
               aria-pressed={s.date === day}
               onClick={() => {
-                setDay(s.date);
+                onDayChange(s.date);
                 setPicked(null);
               }}
             >
@@ -429,7 +435,7 @@ export function PlacementBoard({
               </span>
               <span className={styles.dayFlags}>
                 {s.missing > 0 && <span className={`${styles.badge} ${styles.badgeShort}`}>不足{s.missing}</span>}
-                {s.duplicates > 0 && <span className={`${styles.badge} ${styles.badgeDup}`}>重複{s.duplicates}</span>}
+                {s.duplicates > 0 && <span className={`${styles.badge} ${styles.badgeDup}`}>競合{s.duplicates}</span>}
                 {s.required > 0 && s.missing === 0 && s.duplicates === 0 && (
                   <span className={`${styles.badge} ${styles.badgeOk}`}>OK</span>
                 )}
@@ -448,7 +454,7 @@ export function PlacementBoard({
           <div className={styles.todoDone}>
             {summary.required === 0
               ? "この日は、人を配置する予定がありません。"
-              : "✓ 人の足りない現場も、重複もありません。手配は完了です。"}
+              : "✓ 人の足りない現場も、競合もありません。手配は完了です。"}
           </div>
         ) : (
           <ol className={styles.todo}>

@@ -1,6 +1,7 @@
 import { requireSession } from "@/server/auth/session";
 import { loadScheduleWeek } from "@/features/schedules/queries";
 import { SchedulesClient, type ViewMode } from "./SchedulesClient";
+import { calendarGridStart, calendarWeeks, isValidMonth, mondayOf } from "./_lib/calendar-logic";
 import { MOCK_PROJECTS } from "../projects/_data/mock-projects";
 import {
   addDays,
@@ -17,31 +18,30 @@ export const dynamic = "force-dynamic";
 const EDIT_ROLES = ["leader", "office", "ceo", "system"];
 
 /**
- * スケジュール画面(PC desktop 版)= 配置盤 + 週間表 + 人別の表。
+ * スケジュール管理(PC desktop 版)。構成はクラフトバンクオフィスの「スケジュール管理」と同じタブ 3 つ
+ * (2026-11-28 に実画面を確認。docs/rebuild/CRAFTBANK-PARITY.md 末尾)。
  *
- * 初期表示は「配置盤」(1 日ずつ、人を駒として現場へ置く。DESIGN.md §9・§10 の案A)。
- * 週間表・人別の表は表示切替で開く(予定の一覧・印刷・CSV 出力はこちら)。
- *
- * 参照画像「スケジュール.png」準拠:
- *  - 上部: 週ナビ + 絞り込み(案件 / 職長 / 工程タイプ / 警告のみ)+ 表示切替
- *  - 中央: 現場 × 日(手配表)/ 人 × 日(ホワイトボード)
- *  - 右:   本日のスケジュール + 未解決の競合・課題(人員不足 / ダブルブッキング)
+ *  - カレンダー:     月のカレンダー。案件ごとの予定を、日をまたぐ帯で表示
+ *  - ホワイトボード: 人 × 日(1 週間)。一括割り当て
+ *  - 手配表:         現場 × 日(週表示)/ 1 日分の人員割当(日表示)。不足・競合の警告
  *
  * データ:
- *  - schedule_entries / schedule_assignments(migration 0014)があれば、そこから 1 週間分を読み込み、
+ *  - schedule_entries / schedule_assignments(migration 0014)があれば、表示範囲の分を読み込み、
  *    編集は src/features/schedules/actions.ts の Server Action で保存する(mode = "live")
  *  - テーブル未作成の環境では見本データで表示する(mode = "demo"、画面内のみ・保存なし)
  *
- * URL: ?week=YYYY-MM-DD(その週の月曜に丸める)&view=site(週間表)/ view=member(人別の表)。指定なしは配置盤
+ * URL: ?view=calendar&month=YYYY-MM / ?view=whiteboard&week=YYYY-MM-DD /
+ *      ?week=YYYY-MM-DD(手配表・週)/ ?view=day&week=…&day=YYYY-MM-DD(手配表・日 = 人員割当)
  */
 export default async function SchedulesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; week?: string }>;
+  searchParams: Promise<{ view?: string; week?: string; month?: string; day?: string }>;
 }) {
   const session = await requireSession();
-  const { view, week } = await searchParams;
-  const initialView: ViewMode = view === "member" ? "member" : view === "site" ? "site" : "board";
+  const { view, week, month, day } = await searchParams;
+  const initialView: ViewMode =
+    view === "calendar" ? "calendar" : view === "whiteboard" || view === "member" ? "member" : view === "day" ? "board" : "site";
   const canEdit = EDIT_ROLES.includes(session.role);
 
   // 日本時間の今日(Vercel は UTC で動くため timeZone を明示)
@@ -49,7 +49,11 @@ export default async function SchedulesPage({
   const requestedWeek = parseWeek(week);
 
   const liveWeekStart = requestedWeek ?? mondayOf(todayJst);
-  const live = await loadScheduleWeek(session, liveWeekStart, addDays(liveWeekStart, 6));
+  const liveMonth = isValidMonth(month) ? month : todayJst.slice(0, 7);
+  // カレンダーは月の表示範囲(前後の月の端を含む)、それ以外は 1 週間分だけ読み込む
+  const [rangeStart, rangeEnd] =
+    initialView === "calendar" ? calendarRange(liveMonth) : [liveWeekStart, addDays(liveWeekStart, 6)];
+  const live = await loadScheduleWeek(session, rangeStart, rangeEnd);
 
   if (live) {
     return (
@@ -57,6 +61,8 @@ export default async function SchedulesPage({
         mode="live"
         canEdit={canEdit}
         weekStart={liveWeekStart}
+        month={liveMonth}
+        initialDay={validDay(day, liveWeekStart)}
         today={todayJst}
         sites={live.sites}
         members={live.members}
@@ -67,11 +73,14 @@ export default async function SchedulesPage({
   }
 
   // テーブル未作成 → 見本データ(デモ週)
+  const demoWeekStart = requestedWeek ?? DEMO_WEEK_START;
   return (
     <SchedulesClient
       mode="demo"
       canEdit
-      weekStart={requestedWeek ?? DEMO_WEEK_START}
+      weekStart={demoWeekStart}
+      month={isValidMonth(month) ? month : DEMO_TODAY.slice(0, 7)}
+      initialDay={validDay(day, demoWeekStart)}
       today={DEMO_TODAY}
       sites={toMockSites(MOCK_PROJECTS)}
       members={MOCK_MEMBERS}
@@ -89,7 +98,14 @@ function parseWeek(value: string | undefined): string | null {
   return mondayOf(value);
 }
 
-function mondayOf(ymd: string): string {
-  const dow = new Date(`${ymd}T00:00:00`).getDay(); // 0=日
-  return addDays(ymd, dow === 0 ? -6 : 1 - dow);
+/** カレンダーの表示範囲(左上の日曜 〜 最後の週の土曜) */
+function calendarRange(month: string): [string, string] {
+  const start = calendarGridStart(month);
+  return [start, addDays(start, calendarWeeks(month) * 7 - 1)];
+}
+
+/** ?day= がその週の中の日付なら返す(人員割当で最初に開く日) */
+function validDay(value: string | undefined, weekStart: string): string | undefined {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  return value >= weekStart && value <= addDays(weekStart, 6) ? value : undefined;
 }

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import styles from "./board.module.css";
 
 /**
- * 配置盤の使い方(3 ステップ)。初回は自動で開き、「? 使い方」でいつでも開ける。
+ * 人員割当の使い方(3 ステップ)。初回は自動で開き、「? 使い方」でいつでも開ける。
  * <dialog> の showModal() を使うので、フォーカスの閉じ込め・Esc で閉じる・背景の操作不可はブラウザが行う。
  */
 export function HowToDialog({
@@ -41,7 +41,7 @@ export function HowToDialog({
       }}
     >
       <div className={styles.coachBody}>
-      <h2 id="board-howto-title">配置盤の使い方</h2>
+      <h2 id="board-howto-title">人員割当の使い方</h2>
       <p className={styles.coachLead}>事務所の配置ボードと同じ感覚で、人を現場に置いていきます。</p>
       <ol className={styles.coachSteps}>
         <li>

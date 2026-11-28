@@ -21,7 +21,6 @@ import {
   Minus,
   Plus,
   Printer,
-  Rows3,
   Search,
   Sun,
   Trash2,
@@ -37,6 +36,8 @@ import {
 import { PageHeader } from "@/components/ui";
 import { addDays } from "./_data/mock-schedules";
 import { PlacementBoard } from "./_components/board/PlacementBoard";
+import { MonthCalendar } from "./_components/MonthCalendar";
+import { mondayOf, shiftMonth } from "./_lib/calendar-logic";
 import { scheduleFont } from "./_lib/schedule-font";
 import type {
   EntryKind,
@@ -92,8 +93,12 @@ const STATUS_LABEL: Record<EntryStatus, string> = {
   cancelled: "中止",
 };
 
-/** board = 配置盤(1 日ずつ駒を置く)/ site = 週間表(現場 × 日)/ member = 人別の表(人 × 日) */
-export type ViewMode = "board" | "site" | "member";
+/**
+ * 画面の表示。クラフトバンクの「スケジュール管理」のタブと対応する:
+ *  calendar = カレンダー(月)/ member = ホワイトボード(人 × 日)/
+ *  site = 手配表・週(現場 × 日)/ board = 手配表・日(1 日分の人員割当)
+ */
+export type ViewMode = "calendar" | "member" | "site" | "board";
 
 /* ============================================================
    メイン
@@ -107,7 +112,9 @@ export function SchedulesClient({
   sites,
   members,
   initialEntries,
-  initialView = "board",
+  month,
+  initialDay,
+  initialView = "site",
 }: {
   /** live = DB に保存 / demo = 見本データ(画面内のみ) */
   mode: ScheduleMode;
@@ -120,7 +127,11 @@ export function SchedulesClient({
   sites: Site[];
   members: Member[];
   initialEntries: ScheduleEntry[];
-  /** URL の ?view=site / ?view=member から渡される初期表示(指定なしは配置盤) */
+  /** カレンダーで表示する月(YYYY-MM) */
+  month: string;
+  /** 人員割当(手配表・日)で最初に開く日。指定なしは今日(週外なら週の初日) */
+  initialDay?: string;
+  /** URL の ?view= から渡される初期表示(指定なしは手配表・週) */
   initialView?: ViewMode;
 }) {
   const router = useRouter();
@@ -163,19 +174,61 @@ export function SchedulesClient({
   };
 
   const [view, setView] = useState<ViewMode>(initialView);
+  // カレンダーとの行き来はサーバーから読み直すので、届いた表示に合わせ直す
+  useEffect(() => setView(initialView), [initialView]);
   const [addTarget, setAddTarget] = useState<{ projectId: string; date: string } | null>(null);
 
-  /** 週・表示を URL に反映(週移動はサーバーから再読み込み) */
-  const goTo = (week: string | null, nextView: ViewMode = view) => {
+  const inWeek = (d: string) => d >= weekStart && d <= addDays(weekStart, 6);
+  /** 人員割当(手配表・日)で開いている日 */
+  const [boardDay, setBoardDay] = useState(() => initialDay ?? (inWeek(today) ? today : weekStart));
+  useEffect(() => {
+    // 週を移動したら、その週の中の日に合わせ直す
+    setBoardDay((prev) => (prev >= weekStart && prev <= addDays(weekStart, 6) ? prev : initialDay ?? weekStart));
+  }, [weekStart, initialDay]);
+
+  /** 表示・週・月・日を URL に直す */
+  const hrefFor = (v: ViewMode, opts: { week?: string | null; month?: string; day?: string } = {}) => {
     const q = new URLSearchParams();
-    if (week) q.set("week", week);
-    if (nextView !== "board") q.set("view", nextView);
+    if (v === "calendar") {
+      q.set("view", "calendar");
+      q.set("month", opts.month ?? month);
+    } else {
+      const week = opts.week === undefined ? weekStart : opts.week;
+      if (week) q.set("week", week);
+      if (v === "member") q.set("view", "whiteboard");
+      if (v === "board") {
+        q.set("view", "day");
+        const day = opts.day ?? boardDay;
+        if (week && day >= week && day <= addDays(week, 6)) q.set("day", day);
+      }
+    }
     const qs = q.toString();
-    router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    return qs ? `${pathname}?${qs}` : pathname;
   };
+  /** 週の移動(サーバーから再読み込み)。null は今日の週 */
+  const goTo = (week: string | null, nextView: ViewMode = view) => {
+    router.push(hrefFor(nextView, { week }), { scroll: false });
+  };
+  const goToMonth = (m: string) => router.push(hrefFor("calendar", { month: m }), { scroll: false });
   const changeView = (v: ViewMode) => {
+    if (v === view) return;
+    if (v === "calendar" || view === "calendar") {
+      // カレンダーは読み込む期間が違う(月 ↔ 週)ので、サーバーから読み直す
+      router.push(hrefFor(v, v === "calendar" ? { month: weekStart.slice(0, 7) } : {}), { scroll: false });
+      return;
+    }
     setView(v);
-    window.history.replaceState(null, "", `${pathname}?week=${weekStart}${v === "board" ? "" : `&view=${v}`}`);
+    window.history.replaceState(null, "", hrefFor(v));
+  };
+  /** その日の人員割当(手配表・日)を開く */
+  const openDay = (date: string) => {
+    if (inWeek(date) && view !== "calendar") {
+      setBoardDay(date);
+      setView("board");
+      window.history.replaceState(null, "", hrefFor("board", { day: date }));
+      return;
+    }
+    router.push(hrefFor("board", { week: mondayOf(date), day: date }), { scroll: false });
   };
   const [projectFilter, setProjectFilter] = useState("all");
   const [leaderFilter, setLeaderFilter] = useState("all");
@@ -300,10 +353,10 @@ export function SchedulesClient({
   return (
     <div className={`flex flex-col gap-4 px-4 py-3 text-[#1b1b1b] ${scheduleFont.className}`}>
       <PageHeader
-        breadcrumbs={[{ label: "SAKURA OS" }, { label: "スケジュール" }]}
+        breadcrumbs={[{ label: "SAKURA OS" }, { label: "スケジュール管理" }]}
         icon={CalendarDays}
-        title="スケジュール"
-        subtitle="人員・工程のスケジュールを現場ごと / 人ごとに管理します"
+        title="スケジュール管理"
+        subtitle="カレンダー・ホワイトボード・手配表で、予定と人員の割り当てを管理します"
       />
 
       {mode === "demo" && (
@@ -325,22 +378,69 @@ export function SchedulesClient({
         </div>
       )}
 
+      {/* タブ(クラフトバンクの「スケジュール管理」と同じ並び) */}
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-[#e2e2e2]">
+        <div role="tablist" aria-label="スケジュール管理の表示" className="flex">
+          <ViewTab active={view === "calendar"} onClick={() => changeView("calendar")}>
+            カレンダー
+          </ViewTab>
+          <ViewTab active={view === "member"} onClick={() => changeView("member")}>
+            ホワイトボード
+          </ViewTab>
+          <ViewTab active={view === "site" || view === "board"} onClick={() => changeView("site")}>
+            手配表
+          </ViewTab>
+        </div>
+        <div className="mb-1.5 ml-auto flex flex-wrap items-center gap-2">
+          {(view === "site" || view === "board") && (
+            <div role="group" aria-label="手配表の表示期間" className="flex rounded-lg border border-[#cfcfcf] bg-white p-0.5">
+              <ViewToggle active={view === "site"} onClick={() => changeView("site")} icon={LayoutGrid}>
+                週
+              </ViewToggle>
+              <ViewToggle active={view === "board"} onClick={() => changeView("board")} icon={Grip}>
+                日(人員割当)
+              </ViewToggle>
+            </div>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() =>
+                setAddTarget({ projectId: "", date: view === "board" ? boardDay : weekDates.includes(today) ? today : weekStart })
+              }
+              className="inline-flex items-center gap-1 rounded-lg bg-[#008767] px-3 py-2 text-[13px] font-bold text-white hover:bg-[#006c51] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
+            >
+              <CalendarPlus className="h-4 w-4" aria-hidden />
+              スケジュール作成
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* ツールバー */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white shadow-[0_1px_2px_rgba(15,27,45,0.05),0_4px_16px_rgba(15,27,45,0.06)] p-2">
         <div className="flex items-center gap-1 rounded-lg border border-[#e2e2e2] px-1 py-0.5">
-          <IconButton label="前の週へ" onClick={() => goTo(addDays(weekStart, -7))}>
+          <IconButton
+            label={view === "calendar" ? "前の月へ" : "前の週へ"}
+            onClick={() => (view === "calendar" ? goToMonth(shiftMonth(month, -1)) : goTo(addDays(weekStart, -7)))}
+          >
             <ChevronLeft className="h-4 w-4" />
           </IconButton>
           <span className="px-1 text-[13px] font-semibold text-[#1b1b1b]" aria-live="polite">
-            {fmtFull(weekStart)} 〜 {fmtFull(weekEnd)}
+            {view === "calendar"
+              ? `${Number(month.slice(0, 4))}年${Number(month.slice(5))}月`
+              : `${fmtFull(weekStart)} 〜 ${fmtFull(weekEnd)}`}
           </span>
           {isSaving && <LoaderCircle className="h-3.5 w-3.5 animate-spin text-[#008767] motion-reduce:animate-none" aria-label="保存中" />}
-          <IconButton label="次の週へ" onClick={() => goTo(addDays(weekStart, 7))}>
+          <IconButton
+            label={view === "calendar" ? "次の月へ" : "次の週へ"}
+            onClick={() => (view === "calendar" ? goToMonth(shiftMonth(month, 1)) : goTo(addDays(weekStart, 7)))}
+          >
             <ChevronRight className="h-4 w-4" />
           </IconButton>
         </div>
 
-        {view !== "board" && (
+        {(view === "site" || view === "member") && (
         <>
         <FilterSelect id="sch-project" label="案件" value={projectFilter} onChange={setProjectFilter}>
           <option value="all">すべて</option>
@@ -385,40 +485,31 @@ export function SchedulesClient({
         )}
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => setAddTarget({ projectId: "", date: weekDates.includes(today) ? today : weekStart })}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#008767] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#006c51] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
-            >
-              <CalendarPlus className="h-3.5 w-3.5" aria-hidden />
-              予定を追加
-            </button>
-          )}
           <button
             type="button"
-            onClick={() => goTo(null)}
+            onClick={() => (view === "calendar" ? goToMonth(today.slice(0, 7)) : goTo(null))}
             className="rounded-lg border border-[#cfcfcf] bg-white px-3 py-1.5 text-[13px] font-medium text-[#006c51] hover:bg-[#e5f3ef] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
           >
-            今日
+            {view === "calendar" ? "今月" : "今日"}
           </button>
-          <div role="group" aria-label="表示切替" className="flex rounded-lg border border-[#cfcfcf] p-0.5">
-            <ViewToggle active={view === "board"} onClick={() => changeView("board")} icon={Grip}>
-              配置盤
-            </ViewToggle>
-            <ViewToggle active={view === "site"} onClick={() => changeView("site")} icon={LayoutGrid}>
-              週間表
-            </ViewToggle>
-            <ViewToggle active={view === "member"} onClick={() => changeView("member")} icon={Rows3}>
-              人別の表
-            </ViewToggle>
-          </div>
         </div>
       </div>
 
+      {view === "calendar" && (
+        <MonthCalendar
+          month={month}
+          today={today}
+          sites={sites}
+          entries={entries}
+          onOpenEntry={setOpenEntryId}
+          onOpenDay={openDay}
+        />
+      )}
+
       {view === "board" && (
         <PlacementBoard
-          key={weekStart}
+          day={boardDay}
+          onDayChange={setBoardDay}
           canEdit={canEdit}
           weekDates={weekDates}
           today={today}
@@ -434,7 +525,7 @@ export function SchedulesClient({
             mutate({ type: "unassign", entryId, memberId }, () => unassignScheduleMember({ entryId, profileId: memberId }))
           }
           onMove={(memberId, fromEntryId, toEntryId) =>
-            // 「入れる → 外す」の順。途中で失敗しても人が消えず、重複として画面に残る
+            // 「入れる → 外す」の順。途中で失敗しても人が消えず、競合として画面に残る
             mutate(
               [
                 { type: "assign", entryId: toEntryId, memberIds: [memberId] },
@@ -465,7 +556,7 @@ export function SchedulesClient({
       )}
 
       <div
-        className={`grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_272px] ${view === "board" ? "hidden" : ""}`}
+        className={`grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_272px] ${view === "site" || view === "member" ? "" : "hidden"}`}
       >
         {/* 中央: 表 */}
         <section className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-white shadow-[0_1px_2px_rgba(15,27,45,0.05),0_4px_16px_rgba(15,27,45,0.06)]">
@@ -539,6 +630,17 @@ export function SchedulesClient({
                             {t.assigned}/{t.required}名
                             {short && <span className="sr-only">(不足あり)</span>}
                           </span>
+                        )}
+                        {t.required > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => openDay(t.date)}
+                            aria-label={`${fmtMd(t.date)} の人員割当を開く`}
+                            className="mt-1 inline-flex w-full items-center justify-center gap-1 rounded-md border border-[#cfcfcf] bg-white px-1 py-1 text-xs font-bold text-[#1b1b1b] hover:border-[#008767] hover:bg-[#e5f3ef] hover:text-[#006c51] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
+                          >
+                            <Users className="h-3.5 w-3.5" aria-hidden />
+                            人員割当
+                          </button>
                         )}
                       </td>
                     );
@@ -657,7 +759,7 @@ export function SchedulesClient({
                                   {dup && (
                                     <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#9a4f00]">
                                       <TriangleAlert className="h-3 w-3" aria-hidden />
-                                      重複 {list.length}現場
+                                      競合 {list.length}現場
                                     </span>
                                   )}
                                   {list.map((e) => {
@@ -713,7 +815,7 @@ export function SchedulesClient({
               </span>
               <span className="inline-flex items-center gap-1">
                 <TriangleAlert className="h-3 w-3 text-[#f08300]" aria-hidden />
-                重複あり
+                競合あり
               </span>
             </span>
           </div>
@@ -735,7 +837,7 @@ export function SchedulesClient({
           >
             <div className="mb-2 flex items-center justify-between">
               <h2 id="issues-heading" className="text-[15px] font-semibold text-[#1b1b1b]">
-                未解決の不足・重複
+                未解決の不足・競合
               </h2>
               <span
                 className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold text-white ${issueCount > 0 ? "bg-[#c62828]" : "bg-emerald-600"}`}
@@ -746,7 +848,7 @@ export function SchedulesClient({
             </div>
             {issueCount === 0 ? (
               <p className="rounded-lg bg-white px-2 py-3 text-center text-[13px] text-[#1a6b3c]">
-                今週の人員不足・重複はありません
+                今週の人員不足・競合はありません
               </p>
             ) : (
               <div className="flex flex-col gap-2">
@@ -768,7 +870,7 @@ export function SchedulesClient({
                 </IssueGroup>
                 <IssueGroup
                   tone="amber"
-                  title="重複"
+                  title="競合"
                   desc="同じ人が同じ日に複数現場へ入っています"
                   count={bookings.length}
                   defaultOpen
@@ -949,7 +1051,7 @@ function EntryCard({
     );
   }
 
-  const status = [short && `${entry.requiredCount - entry.memberIds.length}名不足`, conflict && "重複あり"]
+  const status = [short && `${entry.requiredCount - entry.memberIds.length}名不足`, conflict && "競合あり"]
     .filter(Boolean)
     .join("、");
 
@@ -1836,6 +1938,24 @@ function FilterSelect({
         {children}
       </select>
     </div>
+  );
+}
+
+function ViewTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`-mb-px border-b-2 px-4 py-2.5 text-[15px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${
+        active
+          ? "border-[#008767] font-bold text-[#006c51]"
+          : "border-transparent font-medium text-[#5e5e5e] hover:border-[#cfcfcf] hover:text-[#1b1b1b]"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 
