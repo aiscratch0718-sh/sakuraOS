@@ -19,6 +19,7 @@ import { requireSession, type SessionContext } from "@/server/auth/session";
 import {
   AssignSchema,
   CreateEntrySchema,
+  CreatePeriodSchema,
   EntryIdSchema,
   SetRequiredSchema,
   UnassignSchema,
@@ -105,6 +106,78 @@ export async function createScheduleEntry(raw: unknown): Promise<ScheduleActionR
   });
   revalidatePath(SCHEDULE_PATH);
   return { ok: true };
+}
+
+/**
+ * 期間(開始日〜終了日)の予定をまとめて作成する。
+ *
+ * - 各日ぶんの行を 1 回の insert で作る(1 文なので、途中まで作られて止まることはない)
+ * - すでに予定がある日(同じ案件 × 同じ日)は作らずに飛ばす(on conflict do nothing)。
+ *   そのため同じ内容をもう一度送っても増えない(冪等)
+ * - 職長の割り当ては、実際に作られた日にだけ入れる
+ * - 戻り値の created / skipped で、作った日数と飛ばした日数を画面に伝える
+ */
+export async function createScheduleEntriesForPeriod(
+  raw: unknown,
+): Promise<ScheduleActionResult & { created?: number; skipped?: number }> {
+  const auth = await authorize();
+  if ("error" in auth) return fail(auth.error);
+  const parsed = CreatePeriodSchema.safeParse(raw);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "入力内容を確認してください。");
+  const input = parsed.data;
+  const isOff = input.kind === "off";
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("schedule_entries")
+    .upsert(
+      input.days.map((day) => ({
+        id: day.id,
+        tenant_id: auth.session.tenantId,
+        project_id: input.projectId,
+        work_date: day.date,
+        kind: input.kind,
+        title: input.title,
+        start_time: input.start || null,
+        end_time: input.end || null,
+        required_count: isOff ? 0 : input.requiredCount,
+        foreman_id: input.foremanId,
+        memo: input.memo || null,
+        created_by: auth.session.userId,
+      })),
+      { onConflict: "tenant_id,project_id,work_date", ignoreDuplicates: true },
+    )
+    .select("id");
+  if (error) return fail("予定を保存できませんでした。", error);
+
+  const createdIds = (data ?? []).map((row) => row.id as string);
+
+  // 職長は最初から割り当てておく(作られた日だけ。飛ばした日の予定には触らない)
+  if (input.foremanId && !isOff && createdIds.length > 0) {
+    await supabase.from("schedule_assignments").upsert(
+      createdIds.map((entryId) => ({
+        tenant_id: auth.session.tenantId,
+        entry_id: entryId,
+        profile_id: input.foremanId,
+        created_by: auth.session.userId,
+      })),
+      { onConflict: "entry_id,profile_id", ignoreDuplicates: true },
+    );
+  }
+
+  if (createdIds.length > 0) {
+    const dates = input.days.map((day) => day.date).sort();
+    await audit(auth.session, "schedule.entries_created_for_period", createdIds[0]!, {
+      projectId: input.projectId,
+      title: input.title,
+      from: dates[0],
+      to: dates[dates.length - 1],
+      created: createdIds.length,
+      skipped: input.days.length - createdIds.length,
+    });
+  }
+  revalidatePath(SCHEDULE_PATH);
+  return { ok: true, created: createdIds.length, skipped: input.days.length - createdIds.length };
 }
 
 export async function deleteScheduleEntry(raw: unknown): Promise<ScheduleActionResult> {

@@ -25,6 +25,24 @@ export const CreateEntrySchema = z.object({
 });
 export type CreateEntryInput = z.infer<typeof CreateEntrySchema>;
 
+/** 期間でまとめて作るときの上限日数(約 3 か月。誤って長期間を指定したときの歯止め) */
+export const MAX_PERIOD_DAYS = 93;
+
+/**
+ * 期間(開始日〜終了日)でまとめて作成する。
+ * 予定は「案件 × 1 日」で 1 件なので、期間の各日ぶんを 1 回の insert で作る。
+ * days は画面側で決めた「作る日」と、その日の予定 ID(楽観更新と同じ ID で保存するため)。
+ */
+export const CreatePeriodSchema = CreateEntrySchema.omit({ id: true, date: true }).extend({
+  days: z
+    .array(z.object({ id: uuid, date: ymd }))
+    .min(1, "作成する日がありません")
+    .max(MAX_PERIOD_DAYS, `一度に作成できるのは ${MAX_PERIOD_DAYS} 日分までです`)
+    .refine((days) => new Set(days.map((x) => x.date)).size === days.length, "同じ日が 2 回含まれています")
+    .refine((days) => new Set(days.map((x) => x.id)).size === days.length, "予定の ID が重なっています"),
+});
+export type CreatePeriodInput = z.infer<typeof CreatePeriodSchema>;
+
 export const EntryIdSchema = z.object({ entryId: uuid });
 
 export const SetRequiredSchema = z.object({

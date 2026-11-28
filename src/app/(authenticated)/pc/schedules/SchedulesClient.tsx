@@ -51,12 +51,12 @@ import type {
 } from "@/features/schedules/types";
 import {
   assignScheduleMembers,
-  createScheduleEntry,
+  createScheduleEntriesForPeriod,
   deleteScheduleEntry,
   setScheduleRequiredCount,
   unassignScheduleMember,
 } from "@/features/schedules/actions";
-import type { ScheduleActionResult } from "@/features/schedules/schemas";
+import { MAX_PERIOD_DAYS, type ScheduleActionResult } from "@/features/schedules/schemas";
 import {
   conflictMembersByEntry,
   entriesByMemberDay,
@@ -1016,21 +1016,25 @@ export function SchedulesClient({
           initial={addTarget}
           existing={entries}
           onClose={() => setAddTarget(null)}
-          onCreate={(entry) => {
+          onCreate={(created) => {
             setAddTarget(null);
-            mutate({ type: "create", entry }, () =>
-              createScheduleEntry({
-                id: entry.id,
-                projectId: entry.projectId,
-                date: entry.date,
-                kind: entry.kind,
-                title: entry.title,
-                start: entry.start,
-                end: entry.end,
-                requiredCount: entry.requiredCount,
-                foremanId: entry.foremanId,
-                memo: entry.memo,
-              }),
+            const first = created[0];
+            if (!first) return;
+            // 表示中の範囲に入る日は、画面に先に出す(範囲外の日は保存後の再読み込みで反映される)
+            mutate(
+              created.map((entry) => ({ type: "create" as const, entry })),
+              () =>
+                createScheduleEntriesForPeriod({
+                  projectId: first.projectId,
+                  kind: first.kind,
+                  title: first.title,
+                  start: first.start,
+                  end: first.end,
+                  requiredCount: first.requiredCount,
+                  foremanId: first.foremanId,
+                  memo: first.memo,
+                  days: created.map((entry) => ({ id: entry.id, date: entry.date })),
+                }),
             );
           }}
         />
@@ -1605,10 +1609,15 @@ function AddEntryDialog({
   initial: { projectId: string; date: string };
   existing: ScheduleEntry[];
   onClose: () => void;
-  onCreate: (entry: ScheduleEntry) => void;
+  /** 期間の各日ぶんの予定(1 日だけなら 1 件) */
+  onCreate: (entries: ScheduleEntry[]) => void;
 }) {
   const [projectId, setProjectId] = useState(initial.projectId);
-  const [date, setDate] = useState(initial.date);
+  // 期間(開始日〜終了日)。クラフトバンクのスケジュール作成と同じく、同じ内容を期間でまとめて登録する
+  const [from, setFrom] = useState(initial.date);
+  const [to, setTo] = useState(initial.date);
+  const [skipSat, setSkipSat] = useState(false);
+  const [skipSun, setSkipSun] = useState(true);
   const [kind, setKind] = useState<EntryKind>("fieldwork");
   const [title, setTitle] = useState("");
   const [start, setStart] = useState(DEFAULT_TIMES.fieldwork[0]);
@@ -1618,8 +1627,25 @@ function AddEntryDialog({
   const [memo, setMemo] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const duplicate = existing.some((e) => e.projectId === projectId && e.date === date);
   const foremen = members.filter((m) => m.isForeman);
+
+  // 期間の中で実際に作る日(土日の除外と、すでに予定がある日を除く)
+  const validRange = !!from && !!to && from <= to;
+  const allDays = useMemo(() => {
+    if (!validRange) return [];
+    const days: string[] = [];
+    for (let d = from; d <= to && days.length <= MAX_PERIOD_DAYS; d = addDays(d, 1)) days.push(d);
+    return days;
+  }, [validRange, from, to]);
+  const tooLong = allDays.length > MAX_PERIOD_DAYS;
+  const workDays = allDays.filter((d) => {
+    const dow = dayOfWeek(d);
+    return !(skipSat && dow === 6) && !(skipSun && dow === 0);
+  });
+  // 表示中の範囲で分かる分だけ先に除く(範囲外の日は、保存時にサーバー側で飛ばす)
+  const taken = new Set(existing.filter((e) => e.projectId === projectId).map((e) => e.date));
+  const newDays = workDays.filter((d) => !taken.has(d));
+  const skippedKnown = workDays.length - newDays.length;
 
   const changeKind = (k: EntryKind) => {
     setKind(k);
@@ -1630,24 +1656,28 @@ function AddEntryDialog({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!projectId) return setError("現場(案件)を選んでください。");
-    if (!title.trim()) return setError("工程名を入力してください。");
-    if (duplicate) return setError("この現場のこの日には、すでに予定があります。");
+    if (!projectId) return setError("案件を選んでください。");
+    if (!title.trim()) return setError("スケジュールタイトルを入力してください。");
+    if (!validRange) return setError("終了日は、開始日と同じか後の日にしてください。");
+    if (tooLong) return setError(`一度に作成できるのは ${MAX_PERIOD_DAYS} 日分までです。期間を短くしてください。`);
+    if (newDays.length === 0) return setError("この期間には、作成できる日がありません(すべて予定があるか、除外されています)。");
     const isOff = kind === "off";
-    onCreate({
-      id: crypto.randomUUID(),
-      projectId,
-      date,
-      kind,
-      title: title.trim(),
-      start: isOff ? "" : start,
-      end: isOff ? "" : end,
-      requiredCount: isOff ? 0 : required,
-      foremanId: foremanId || null,
-      memberIds: foremanId && !isOff ? [foremanId] : [],
-      status: "planned",
-      memo: memo.trim(),
-    });
+    onCreate(
+      newDays.map((date) => ({
+        id: crypto.randomUUID(),
+        projectId,
+        date,
+        kind,
+        title: title.trim(),
+        start: isOff ? "" : start,
+        end: isOff ? "" : end,
+        requiredCount: isOff ? 0 : required,
+        foremanId: foremanId || null,
+        memberIds: foremanId && !isOff ? [foremanId] : [],
+        status: "planned" as const,
+        memo: memo.trim(),
+      })),
+    );
   };
 
   const field = "w-full rounded-lg border border-[#cfcfcf] px-2 py-1.5 text-[13px] focus:border-[#008767] focus:outline-none focus:ring-1 focus:ring-[#008767]";
@@ -1658,7 +1688,7 @@ function AddEntryDialog({
         <div className="flex items-center gap-2 border-b border-[#ededed] px-4 py-3">
           <CalendarPlus className="h-4 w-4 text-[#008767]" aria-hidden />
           <h2 id="add-dialog-title" className="flex-1 text-base font-semibold text-[#1b1b1b]">
-            予定を追加
+            スケジュール作成
           </h2>
           <IconButton label="閉じる" onClick={onClose}>
             <X className="h-4 w-4" />
@@ -1666,7 +1696,7 @@ function AddEntryDialog({
         </div>
         <div className="grid max-h-[70vh] grid-cols-2 gap-x-3 gap-y-2 overflow-y-auto px-4 py-3 text-[13px]">
           <label className="col-span-2 flex flex-col gap-1">
-            <span className="font-semibold text-[#3a3a3a]">現場(案件)</span>
+            <span className="font-semibold text-[#3a3a3a]">案件名</span>
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={field} required>
               <option value="">選択してください</option>
               {sites.map((s) => (
@@ -1677,15 +1707,70 @@ function AddEntryDialog({
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#3a3a3a]">日付</span>
-            <select value={date} onChange={(e) => setDate(e.target.value)} className={field}>
-              {weekDates.map((d) => (
-                <option key={d} value={d}>
-                  {fmtMd(d)}({WEEKDAY[dayOfWeek(d)]})
-                </option>
-              ))}
-            </select>
+            <span className="font-semibold text-[#3a3a3a]">開始日</span>
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => {
+                const v = e.target.value;
+                setFrom(v);
+                // 開始日を後ろへ動かしたら、終了日も合わせる(1 日だけの予定を作りやすく)
+                if (v && (!to || to < v)) setTo(v);
+                setError(null);
+              }}
+              className={field}
+              required
+            />
           </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold text-[#3a3a3a]">終了日</span>
+            <input
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => {
+                setTo(e.target.value);
+                setError(null);
+              }}
+              className={field}
+              required
+            />
+          </label>
+          <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={skipSat}
+                onChange={(e) => setSkipSat(e.target.checked)}
+                className="h-4 w-4 rounded border-[#cfcfcf] text-[#008767] focus:ring-[#008767]"
+              />
+              土曜は作らない
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={skipSun}
+                onChange={(e) => setSkipSun(e.target.checked)}
+                className="h-4 w-4 rounded border-[#cfcfcf] text-[#008767] focus:ring-[#008767]"
+              />
+              日曜は作らない
+            </label>
+          </div>
+          <p className="col-span-2 rounded-lg bg-[#f5f6f5] px-3 py-2 text-[#3a3a3a]" aria-live="polite">
+            {!validRange ? (
+              "開始日と終了日を選んでください。"
+            ) : tooLong ? (
+              `期間が長すぎます(一度に ${MAX_PERIOD_DAYS} 日分まで)。`
+            ) : (
+              <>
+                <strong className="tabular-nums">
+                  {from === to ? fmtFull(from) : `${fmtFull(from)} 〜 ${fmtFull(to)}`}
+                </strong>
+                に、同じ内容で <strong className="tabular-nums">{newDays.length}日分</strong> 作成します。
+                {skippedKnown > 0 && `(すでに予定がある ${skippedKnown}日は作りません)`}
+              </>
+            )}
+          </p>
           <label className="flex flex-col gap-1">
             <span className="font-semibold text-[#3a3a3a]">工程タイプ</span>
             <select value={kind} onChange={(e) => changeKind(e.target.value as EntryKind)} className={field}>
@@ -1697,7 +1782,7 @@ function AddEntryDialog({
             </select>
           </label>
           <label className="col-span-2 flex flex-col gap-1">
-            <span className="font-semibold text-[#3a3a3a]">工程名</span>
+            <span className="font-semibold text-[#3a3a3a]">スケジュールタイトル</span>
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -1745,9 +1830,9 @@ function AddEntryDialog({
             <span className="font-semibold text-[#3a3a3a]">メモ(任意)</span>
             <textarea value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={2000} rows={2} className={field} />
           </label>
-          {(error || duplicate) && (
+          {error && (
             <p role="alert" className="col-span-2 text-[#c62828]">
-              {error ?? "この現場のこの日には、すでに予定があります。"}
+              {error}
             </p>
           )}
         </div>
@@ -1761,10 +1846,10 @@ function AddEntryDialog({
           </button>
           <button
             type="submit"
-            disabled={duplicate}
+            disabled={!validRange || tooLong || newDays.length === 0}
             className="rounded-lg bg-[#008767] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#006c51] disabled:cursor-not-allowed disabled:bg-[#cfcfcf] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
           >
-            追加する
+            {newDays.length > 1 ? `${newDays.length}日分を作成する` : "作成する"}
           </button>
         </div>
       </form>
