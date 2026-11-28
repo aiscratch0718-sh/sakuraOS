@@ -1,35 +1,37 @@
 /*
- * 配置盤(手配表 A 案)の見た目 — 第 2 版(2026-11-28 畠中様の指摘で作り直し)。
+ * 配置盤(手配表 A 案)の見た目 — 第 3 版(第 2 版の形のまま、配色をクラフトバンクの色合いに)。
+ * 参考にした色: 緑 #008767 / 濃い緑 #006c51 / 深緑 #102e24 / 橙 #f08300 / 文字 #1b1b1b / 線 #e2e2e2(craft-bank.com/office の実測)
  *
  * 指摘: ①地味・古い(墨と朱、方眼、角ばった枠)②ごちゃつく(枠・線・文字が多い)③安っぽい(余白と文字の強弱が弱い)
  * 方針:
  *  - 枠線をほぼやめ、白い面 + 淡い地 + 余白で区切る。線は「空き枠」と「重複の線」だけに残す
- *  - 色は 青(操作・選択)1 色 + 意味色 3 つ(赤=不足 / 琥珀=重複 / 緑=そろった)。意味は必ず文字のバッジで併記
+ *  - 色は 緑(操作・選択)1 色 + 意味色 3 つ(赤=不足 / 琥珀=重複 / 緑=そろった)。意味は必ず文字のバッジで併記
  *  - 文字は 3 段(大きい数字・見出し / 本文 / 補助)に絞り、補助情報(住所・役割)は目立たせない
  * 色と書体はこの画面だけに閉じるため CSS Modules に置いている。
  */
 
 .root {
-  --ink: #0f1b2d;
-  --sub: #5b677a; /* 白地で 5.6:1 */
-  --faint: #8792a2; /* 装飾・区切りのみ。文字には使わない */
+  --ink: #1b1b1b;
+  --sub: #5e5e5e; /* 白地で 5.6:1 */
+  --faint: #8c8c8c; /* 装飾・区切りのみ。文字には使わない */
+  --deep: #102e24; /* 選択中の日付・案内バー・職長の顔 */
   --surface: #ffffff;
-  --well: #f3f5f9; /* 駒・列の中の淡い地 */
-  --line: #e6eaf0;
-  --primary: #2459d6;
-  --primary-dark: #1b46ac;
-  --primary-soft: #eaf0fe;
+  --well: #f5f6f5; /* 駒・列の中の淡い地 */
+  --line: #e2e2e2;
+  --primary: #008767;
+  --primary-dark: #006c51;
+  --primary-soft: #e5f3ef;
   --short: #c62828; /* 不足(文字。白地で 5.9:1) */
   --short-line: #e5484d;
   --short-soft: #fdecec;
-  --dup: #8a5200; /* 重複(文字。淡い琥珀地で 5.5:1) */
-  --dup-line: #d9952b;
-  --dup-soft: #fff4dc;
+  --dup: #9a4f00; /* 重複(文字。淡い琥珀地で 5.5:1) */
+  --dup-line: #f08300;
+  --dup-soft: #fff1dd;
   --ok: #1a6b3c;
   --ok-soft: #e6f4ea;
   --radius: 12px;
   --radius-s: 8px;
-  --shadow: 0 1px 2px rgba(15, 27, 45, 0.05), 0 4px 16px rgba(15, 27, 45, 0.06);
+  --shadow: 0 1px 2px rgba(16, 46, 36, 0.05), 0 4px 16px rgba(16, 46, 36, 0.06);
 
   display: flex;
   flex-direction: column;
@@ -183,7 +185,7 @@
   font-size: 11px;
 }
 .day[aria-pressed="true"] {
-  background: var(--ink);
+  background: var(--deep);
   color: #fff;
 }
 .day[aria-pressed="true"] .dayWeek,
@@ -192,7 +194,7 @@
 }
 .day[aria-pressed="true"] .dayToday {
   background: #fff;
-  color: var(--ink);
+  color: var(--deep);
 }
 
 /* ---------- やること ---------- */
@@ -516,14 +518,14 @@ button.tok:hover {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #dfe5ee;
+  background: #e4e7e5;
   color: var(--ink);
   font-size: 12px;
   font-weight: 700;
 }
 /* 職長は顔を濃くして見分ける(役割名の文字でも分かる) */
 .tokLead .face {
-  background: var(--ink);
+  background: var(--deep);
   color: #fff;
 }
 .tokMain {
@@ -553,11 +555,11 @@ button.tok:hover {
   background: var(--dup-soft);
 }
 button.tokDup:hover {
-  background: #ffeac2;
+  background: #ffe2bd;
 }
 .tokDup .face {
-  background: #f6d48c;
-  color: #5c3700;
+  background: #ffd199;
+  color: #6b3600;
 }
 
 /* ---------- 空き枠 ---------- */
@@ -651,8 +653,8 @@ button.slotExtra:hover {
   max-width: calc(100% - 32px);
   padding: 12px 12px 12px 20px;
   border-radius: 14px;
-  background: var(--ink);
-  box-shadow: 0 12px 32px rgba(15, 27, 45, 0.28);
+  background: var(--deep);
+  box-shadow: 0 12px 32px rgba(16, 46, 36, 0.28);
   color: #fff;
   font-size: 15px;
   transform: translateX(-50%);
@@ -690,8 +692,8 @@ button.slotExtra:hover {
   max-width: calc(100% - 32px);
   padding: 12px 18px;
   border-radius: 10px;
-  background: var(--ink);
-  box-shadow: 0 8px 24px rgba(15, 27, 45, 0.24);
+  background: var(--deep);
+  box-shadow: 0 8px 24px rgba(16, 46, 36, 0.24);
   color: #fff;
   font-size: 14px;
   transform: translateX(-50%);
@@ -712,8 +714,8 @@ button.slotExtra:hover {
   border: 0;
   border-radius: 16px;
   background: #fff;
-  box-shadow: 0 24px 64px rgba(15, 27, 45, 0.3);
-  color: #0f1b2d;
+  box-shadow: 0 24px 64px rgba(16, 46, 36, 0.3);
+  color: #1b1b1b;
   font-size: 14px;
   line-height: 1.55;
 }
@@ -721,7 +723,7 @@ button.slotExtra:hover {
   padding: 28px;
 }
 .coach::backdrop {
-  background: rgba(15, 27, 45, 0.5);
+  background: rgba(16, 46, 36, 0.5);
 }
 .coach h2 {
   margin-bottom: 4px;
@@ -731,7 +733,7 @@ button.slotExtra:hover {
 .coachLead {
   margin-bottom: 20px;
   font-size: 14px;
-  color: #5b677a;
+  color: #5e5e5e;
 }
 .coachSteps {
   display: flex;
@@ -756,8 +758,8 @@ button.slotExtra:hover {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #eaf0fe;
-  color: #1b46ac;
+  background: #e5f3ef;
+  color: #006c51;
   font-weight: 900;
 }
 .coachSteps b {
@@ -766,7 +768,7 @@ button.slotExtra:hover {
 }
 .coachSteps p {
   font-size: 13px;
-  color: #5b677a;
+  color: #5e5e5e;
 }
 .demo {
   display: flex;
@@ -775,7 +777,7 @@ button.slotExtra:hover {
   gap: 8px;
   margin-top: 8px;
   font-size: 12px;
-  color: #5b677a;
+  color: #5e5e5e;
 }
 .demoTok {
   display: inline-flex;
@@ -783,8 +785,8 @@ button.slotExtra:hover {
   gap: 6px;
   padding: 5px 10px 5px 6px;
   border-radius: 8px;
-  background: #f3f5f9;
-  color: #0f1b2d;
+  background: #f5f6f5;
+  color: #1b1b1b;
   font-weight: 700;
 }
 .demoTok i {
@@ -793,14 +795,14 @@ button.slotExtra:hover {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #dfe5ee;
+  background: #e4e7e5;
   font-size: 10px;
   font-style: normal;
 }
 .demoBtn {
   padding: 6px 12px;
   border-radius: 8px;
-  background: #2459d6;
+  background: #008767;
   color: #fff;
   font-weight: 700;
 }
@@ -814,7 +816,7 @@ button.slotExtra:hover {
 }
 .demoLine {
   width: 40px;
-  border-top: 2px solid #d9952b;
+  border-top: 2px solid #f08300;
 }
 .coachGo {
   width: 100%;
@@ -822,14 +824,14 @@ button.slotExtra:hover {
   margin-top: 24px;
   border: 0;
   border-radius: 10px;
-  background: #2459d6;
+  background: #008767;
   color: #fff;
   font-size: 15px;
   font-weight: 900;
   cursor: pointer;
 }
 .coachGo:hover {
-  background: #1b46ac;
+  background: #006c51;
 }
 
 /* ---------- スマホ・タブレット幅 ---------- */

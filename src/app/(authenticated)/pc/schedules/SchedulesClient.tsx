@@ -72,14 +72,14 @@ import {
    ============================================================ */
 
 /** 工程タイプ(参照画像の凡例に対応)。色だけに頼らずアイコン + 文字も併記する */
-const KIND_BASE = "border-transparent border-l-[3px] bg-[#f3f5f9]";
+const KIND_BASE = "border-transparent border-l-[3px] bg-[#f5f6f5]";
 const KIND_META: Record<EntryKind, { label: string; icon: LucideIcon; card: string; icon_: string }> = {
-  process: { label: "工程", icon: Wrench, card: `${KIND_BASE} border-l-[#2459d6]`, icon_: "text-[#2459d6]" },
-  fieldwork: { label: "現場作業", icon: HardHat, card: `${KIND_BASE} border-l-emerald-600`, icon_: "text-[#1a6b3c]" },
-  inspection: { label: "点検", icon: Search, card: `${KIND_BASE} border-l-cyan-600`, icon_: "text-cyan-700" },
-  meeting: { label: "会議", icon: Users, card: `${KIND_BASE} border-l-[#5b677a]`, icon_: "text-[#5b677a]" },
-  move: { label: "移動", icon: Truck, card: `${KIND_BASE} border-l-sky-400`, icon_: "text-sky-700" },
-  off: { label: "休工・待機", icon: CirclePause, card: "border-transparent border-l-[3px] border-l-[#d3d9e2] bg-transparent", icon_: "text-[#5b677a]" },
+  process: { label: "工程", icon: Wrench, card: `${KIND_BASE} border-l-[#008767]`, icon_: "text-[#006c51]" },
+  fieldwork: { label: "現場作業", icon: HardHat, card: `${KIND_BASE} border-l-sky-600`, icon_: "text-sky-700" },
+  inspection: { label: "点検", icon: Search, card: `${KIND_BASE} border-l-[#e6b502]`, icon_: "text-[#7a6000]" },
+  meeting: { label: "会議", icon: Users, card: `${KIND_BASE} border-l-[#5e5e5e]`, icon_: "text-[#5e5e5e]" },
+  move: { label: "移動", icon: Truck, card: `${KIND_BASE} border-l-sky-300`, icon_: "text-sky-700" },
+  off: { label: "休工・待機", icon: CirclePause, card: "border-transparent border-l-[3px] border-l-[#cfcfcf] bg-transparent", icon_: "text-[#5e5e5e]" },
 };
 const KIND_ORDER: EntryKind[] = ["process", "fieldwork", "inspection", "meeting", "move", "off"];
 
@@ -298,7 +298,7 @@ export function SchedulesClient({
   };
 
   return (
-    <div className={`flex flex-col gap-4 px-4 py-3 text-[#0f1b2d] ${scheduleFont.className}`}>
+    <div className={`flex flex-col gap-4 px-4 py-3 text-[#1b1b1b] ${scheduleFont.className}`}>
       <PageHeader
         breadcrumbs={[{ label: "SAKURA OS" }, { label: "スケジュール" }]}
         icon={CalendarDays}
@@ -307,7 +307,7 @@ export function SchedulesClient({
       />
 
       {mode === "demo" && (
-        <div className="rounded-lg border border-[#f0d28f] bg-[#fff4dc] px-3 py-2 text-[13px] text-[#8a5200]">
+        <div className="rounded-lg border border-[#f5c98a] bg-[#fff1dd] px-3 py-2 text-[13px] text-[#9a4f00]">
           手配表のテーブルがまだ作成されていないため、見本データを表示しています。操作は画面内だけで、保存されません。
         </div>
       )}
@@ -327,14 +327,14 @@ export function SchedulesClient({
 
       {/* ツールバー */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white shadow-[0_1px_2px_rgba(15,27,45,0.05),0_4px_16px_rgba(15,27,45,0.06)] p-2">
-        <div className="flex items-center gap-1 rounded-lg border border-[#e6eaf0] px-1 py-0.5">
+        <div className="flex items-center gap-1 rounded-lg border border-[#e2e2e2] px-1 py-0.5">
           <IconButton label="前の週へ" onClick={() => goTo(addDays(weekStart, -7))}>
             <ChevronLeft className="h-4 w-4" />
           </IconButton>
-          <span className="px-1 text-[13px] font-semibold text-[#0f1b2d]" aria-live="polite">
+          <span className="px-1 text-[13px] font-semibold text-[#1b1b1b]" aria-live="polite">
             {fmtFull(weekStart)} 〜 {fmtFull(weekEnd)}
           </span>
-          {isSaving && <LoaderCircle className="h-3.5 w-3.5 animate-spin text-[#2459d6] motion-reduce:animate-none" aria-label="保存中" />}
+          {isSaving && <LoaderCircle className="h-3.5 w-3.5 animate-spin text-[#008767] motion-reduce:animate-none" aria-label="保存中" />}
           <IconButton label="次の週へ" onClick={() => goTo(addDays(weekStart, 7))}>
             <ChevronRight className="h-4 w-4" />
           </IconButton>
@@ -372,12 +372,12 @@ export function SchedulesClient({
           ))}
         </FilterSelect>
 
-        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e6eaf0] px-2 py-1.5 text-[13px] text-[#33415a] hover:bg-[#f3f5f9]">
+        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e2e2e2] px-2 py-1.5 text-[13px] text-[#3a3a3a] hover:bg-[#f5f6f5]">
           <input
             type="checkbox"
             checked={issuesOnly}
             onChange={(e) => setIssuesOnly(e.target.checked)}
-            className="h-3.5 w-3.5 rounded border-[#d3d9e2] text-[#2459d6] focus:ring-[#2459d6]"
+            className="h-3.5 w-3.5 rounded border-[#cfcfcf] text-[#008767] focus:ring-[#008767]"
           />
           警告のあるものだけ
         </label>
@@ -389,7 +389,7 @@ export function SchedulesClient({
             <button
               type="button"
               onClick={() => setAddTarget({ projectId: "", date: weekDates.includes(today) ? today : weekStart })}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#2459d6] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#1b46ac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] focus-visible:ring-offset-1"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#008767] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#006c51] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
             >
               <CalendarPlus className="h-3.5 w-3.5" aria-hidden />
               予定を追加
@@ -398,11 +398,11 @@ export function SchedulesClient({
           <button
             type="button"
             onClick={() => goTo(null)}
-            className="rounded-lg border border-[#d3d9e2] bg-white px-3 py-1.5 text-[13px] font-medium text-[#1b46ac] hover:bg-[#eaf0fe] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+            className="rounded-lg border border-[#cfcfcf] bg-white px-3 py-1.5 text-[13px] font-medium text-[#006c51] hover:bg-[#e5f3ef] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
           >
             今日
           </button>
-          <div role="group" aria-label="表示切替" className="flex rounded-lg border border-[#d3d9e2] p-0.5">
+          <div role="group" aria-label="表示切替" className="flex rounded-lg border border-[#cfcfcf] p-0.5">
             <ViewToggle active={view === "board"} onClick={() => changeView("board")} icon={Grip}>
               配置盤
             </ViewToggle>
@@ -470,7 +470,7 @@ export function SchedulesClient({
         {/* 中央: 表 */}
         <section className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-white shadow-[0_1px_2px_rgba(15,27,45,0.05),0_4px_16px_rgba(15,27,45,0.06)]">
           {view === "member" && (
-            <div className="flex items-center gap-2 border-b border-[#eef1f5] px-3 py-1.5 text-[13px] text-[#5b677a]">
+            <div className="flex items-center gap-2 border-b border-[#ededed] px-3 py-1.5 text-[13px] text-[#5e5e5e]">
               <span>
                 {canEdit
                   ? "空いている枠を押すとその日の現場に割り当てできます。複数人を選んで一括割り当ても可能です。"
@@ -481,7 +481,7 @@ export function SchedulesClient({
                 type="button"
                 disabled={selectedMembers.length === 0}
                 onClick={() => setBulkOpen(true)}
-                className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#2459d6] px-2.5 py-1 text-[13px] font-semibold text-white hover:bg-[#1b46ac] disabled:cursor-not-allowed disabled:bg-[#d3d9e2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] focus-visible:ring-offset-1"
+                className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#008767] px-2.5 py-1 text-[13px] font-semibold text-white hover:bg-[#006c51] disabled:cursor-not-allowed disabled:bg-[#cfcfcf] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 一括割り当て{selectedMembers.length > 0 && `(${selectedMembers.length}名)`}
@@ -498,8 +498,8 @@ export function SchedulesClient({
                 ))}
               </colgroup>
               <thead>
-                <tr className="bg-[#f3f5f9]">
-                  <th scope="col" className="border-b border-[#e6eaf0] px-3 py-2 text-left text-xs font-semibold text-[#33415a]">
+                <tr className="bg-[#f5f6f5]">
+                  <th scope="col" className="border-b border-[#e2e2e2] px-3 py-2 text-left text-xs font-semibold text-[#3a3a3a]">
                     {view === "site" ? "チーム / 案件・現場" : "メンバー"}
                   </th>
                   {weekDates.map((d) => {
@@ -510,8 +510,8 @@ export function SchedulesClient({
                       <th
                         key={d}
                         scope="col"
-                        className={`border-b border-l border-[#e6eaf0] px-1 py-2 text-center text-sm font-semibold ${
-                          isToday ? "bg-[#eaf0fe] text-[#1b46ac]" : dow === 6 ? "text-[#2459d6]" : dow === 0 ? "text-[#c62828]" : "text-[#0f1b2d]"
+                        className={`border-b border-l border-[#e2e2e2] px-1 py-2 text-center text-sm font-semibold ${
+                          isToday ? "bg-[#e5f3ef] text-[#006c51]" : dow === 6 ? "text-sky-700" : dow === 0 ? "text-[#c62828]" : "text-[#1b1b1b]"
                         }`}
                       >
                         <span className="inline-flex items-center gap-1">
@@ -525,17 +525,17 @@ export function SchedulesClient({
                 </tr>
                 {/* 日ごとの割当済人数 */}
                 <tr className="bg-white">
-                  <th scope="row" className="border-b border-[#e6eaf0] px-3 py-1 text-left text-[11px] font-medium text-[#5b677a]">
+                  <th scope="row" className="border-b border-[#e2e2e2] px-3 py-1 text-left text-[11px] font-medium text-[#5e5e5e]">
                     割当済 / 必要人数
                   </th>
                   {dayTotals.map((t) => {
                     const short = t.assigned < t.required;
                     return (
-                      <td key={t.date} className="border-b border-l border-[#e6eaf0] px-1 py-1 text-center text-xs">
+                      <td key={t.date} className="border-b border-l border-[#e2e2e2] px-1 py-1 text-center text-xs">
                         {t.required === 0 ? (
-                          <span className="text-[#8792a2]">—</span>
+                          <span className="text-[#8c8c8c]">—</span>
                         ) : (
-                          <span className={short ? "font-semibold text-[#c62828]" : "font-medium text-[#33415a]"}>
+                          <span className={short ? "font-semibold text-[#c62828]" : "font-medium text-[#3a3a3a]"}>
                             {t.assigned}/{t.required}名
                             {short && <span className="sr-only">(不足あり)</span>}
                           </span>
@@ -552,14 +552,14 @@ export function SchedulesClient({
                   ) : (
                     siteRows.map((p) => (
                       <tr key={p.id} className="align-top">
-                        <th scope="row" className="border-b border-[#eef1f5] px-3 py-2 text-left font-normal">
+                        <th scope="row" className="border-b border-[#ededed] px-3 py-2 text-left font-normal">
                           <div className="flex items-start gap-2">
                             <div className="min-w-0">
-                              <div className="line-clamp-2 text-sm font-bold leading-snug text-[#0f1b2d]" title={p.name}>
+                              <div className="line-clamp-2 text-sm font-bold leading-snug text-[#1b1b1b]" title={p.name}>
                                 {p.name}
                               </div>
-                              <div className="truncate text-[11px] text-[#5b677a]">{p.address.replace("宮城県", "")}</div>
-                              <div className="text-[11px] text-[#5b677a]">職長 {p.leader}</div>
+                              <div className="truncate text-[11px] text-[#5e5e5e]">{p.address.replace("宮城県", "")}</div>
+                              <div className="text-[11px] text-[#5e5e5e]">職長 {p.leader}</div>
                             </div>
                           </div>
                         </th>
@@ -569,7 +569,7 @@ export function SchedulesClient({
                           return (
                             <td
                               key={d}
-                              className={`border-b border-l border-[#eef1f5] p-1 ${d === today ? "bg-[#eaf0fe]/40" : ""}`}
+                              className={`border-b border-l border-[#ededed] p-1 ${d === today ? "bg-[#e5f3ef]/40" : ""}`}
                             >
                               {e ? (
                                 <EntryCard
@@ -585,13 +585,13 @@ export function SchedulesClient({
                                   type="button"
                                   onClick={() => setAddTarget({ projectId: p.id, date: d })}
                                   aria-label={`${p.name} ${fmtMd(d)} に予定を追加`}
-                                  className="group flex h-[76px] w-full items-center justify-center rounded-lg text-[#d3d9e2] hover:bg-[#eaf0fe] hover:text-[#2459d6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+                                  className="group flex h-[76px] w-full items-center justify-center rounded-lg text-[#cfcfcf] hover:bg-[#e5f3ef] hover:text-[#008767] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
                                 >
                                   <span className="group-hover:hidden group-focus-visible:hidden">—</span>
                                   <Plus className="hidden h-4 w-4 group-hover:block group-focus-visible:block" aria-hidden />
                                 </button>
                               ) : (
-                                <div className="flex h-[76px] items-center justify-center text-[#d3d9e2]" aria-label="予定なし">
+                                <div className="flex h-[76px] items-center justify-center text-[#cfcfcf]" aria-label="予定なし">
                                   —
                                 </div>
                               )}
@@ -608,7 +608,7 @@ export function SchedulesClient({
                     const checked = selectedMembers.includes(m.id);
                     return (
                       <tr key={m.id} className="align-top">
-                        <th scope="row" className="border-b border-[#eef1f5] px-2 py-1.5 text-left font-normal">
+                        <th scope="row" className="border-b border-[#ededed] px-2 py-1.5 text-left font-normal">
                           <label className="flex cursor-pointer items-center gap-2">
                             <input
                               type="checkbox"
@@ -619,12 +619,12 @@ export function SchedulesClient({
                                 )
                               }
                               aria-label={`${m.name} を選択`}
-                              className="h-3.5 w-3.5 rounded border-[#d3d9e2] text-[#2459d6] focus:ring-[#2459d6]"
+                              className="h-3.5 w-3.5 rounded border-[#cfcfcf] text-[#008767] focus:ring-[#008767]"
                             />
                             <Avatar name={m.name} foreman={m.isForeman} />
                             <span className="min-w-0">
-                              <span className="block truncate text-sm font-semibold text-[#0f1b2d]">{m.name}</span>
-                              <span className="block truncate text-[11px] text-[#5b677a]">
+                              <span className="block truncate text-sm font-semibold text-[#1b1b1b]">{m.name}</span>
+                              <span className="block truncate text-[11px] text-[#5e5e5e]">
                                 {m.role}・{m.team}
                               </span>
                             </span>
@@ -636,10 +636,10 @@ export function SchedulesClient({
                           return (
                             <td
                               key={d}
-                              className={`border-b border-l border-[#eef1f5] p-1 ${d === today ? "bg-[#eaf0fe]/40" : ""}`}
+                              className={`border-b border-l border-[#ededed] p-1 ${d === today ? "bg-[#e5f3ef]/40" : ""}`}
                             >
                               {list.length === 0 && !workDays.has(d) ? (
-                                <div className="flex h-[44px] items-center justify-center text-[#d3d9e2]" aria-label="予定なし">
+                                <div className="flex h-[44px] items-center justify-center text-[#cfcfcf]" aria-label="予定なし">
                                   —
                                 </div>
                               ) : list.length === 0 ? (
@@ -648,14 +648,14 @@ export function SchedulesClient({
                                   disabled={!canEdit}
                                   onClick={() => setMemberCell({ memberId: m.id, date: d })}
                                   aria-label={`${m.name} ${fmtMd(d)} 空き。割り当てる`}
-                                  className="flex h-[44px] w-full items-center justify-center rounded-lg border border-dashed border-[#e6eaf0] text-[11px] text-[#8792a2] hover:border-[#9db6f2] hover:bg-[#eaf0fe] hover:text-[#2459d6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+                                  className="flex h-[44px] w-full items-center justify-center rounded-lg border border-dashed border-[#e2e2e2] text-[11px] text-[#8c8c8c] hover:border-[#8fcdbb] hover:bg-[#e5f3ef] hover:text-[#008767] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
                                 >
                                   空き
                                 </button>
                               ) : (
-                                <div className={`flex flex-col gap-1 rounded-lg ${dup ? "bg-[#fff4dc] p-1 ring-1 ring-[#e6bd6a]" : ""}`}>
+                                <div className={`flex flex-col gap-1 rounded-lg ${dup ? "bg-[#fff1dd] p-1 ring-1 ring-[#f0a94e]" : ""}`}>
                                   {dup && (
-                                    <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#8a5200]">
+                                    <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#9a4f00]">
                                       <TriangleAlert className="h-3 w-3" aria-hidden />
                                       重複 {list.length}現場
                                     </span>
@@ -667,12 +667,12 @@ export function SchedulesClient({
                                         key={e.id}
                                         type="button"
                                         onClick={() => setOpenEntryId(e.id)}
-                                        className={`w-full rounded border px-1.5 py-1 text-left hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] ${meta.card}`}
+                                        className={`w-full rounded border px-1.5 py-1 text-left hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${meta.card}`}
                                       >
-                                        <span className="block truncate text-[11px] font-semibold text-[#0f1b2d]">
+                                        <span className="block truncate text-[11px] font-semibold text-[#1b1b1b]">
                                           {shortName(projectById.get(e.projectId)?.name ?? "")}
                                         </span>
-                                        <span className="block truncate text-[11px] text-[#5b677a]">
+                                        <span className="block truncate text-[11px] text-[#5e5e5e]">
                                           {e.title} {e.start}
                                         </span>
                                       </button>
@@ -692,8 +692,8 @@ export function SchedulesClient({
           </div>
 
           {/* 凡例 */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#eef1f5] bg-[#f3f5f9] px-3 py-2 text-xs text-[#5b677a]">
-            <span className="font-semibold text-[#33415a]">工程タイプ</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#ededed] bg-[#f5f6f5] px-3 py-2 text-xs text-[#5e5e5e]">
+            <span className="font-semibold text-[#3a3a3a]">工程タイプ</span>
             {KIND_ORDER.map((k) => {
               const meta = KIND_META[k];
               const Icon = meta.icon;
@@ -712,7 +712,7 @@ export function SchedulesClient({
                 人員不足
               </span>
               <span className="inline-flex items-center gap-1">
-                <TriangleAlert className="h-3 w-3 text-[#b97a12]" aria-hidden />
+                <TriangleAlert className="h-3 w-3 text-[#f08300]" aria-hidden />
                 重複あり
               </span>
             </span>
@@ -734,7 +734,7 @@ export function SchedulesClient({
             aria-labelledby="issues-heading"
           >
             <div className="mb-2 flex items-center justify-between">
-              <h2 id="issues-heading" className="text-[15px] font-semibold text-[#0f1b2d]">
+              <h2 id="issues-heading" className="text-[15px] font-semibold text-[#1b1b1b]">
                 未解決の不足・重複
               </h2>
               <span
@@ -792,7 +792,7 @@ export function SchedulesClient({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#d3d9e2] bg-white px-3 py-2 text-[13px] font-medium text-[#33415a] hover:bg-[#f3f5f9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#cfcfcf] bg-white px-3 py-2 text-[13px] font-medium text-[#3a3a3a] hover:bg-[#f5f6f5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
             >
               <Printer className="h-3.5 w-3.5" />
               印刷
@@ -800,13 +800,13 @@ export function SchedulesClient({
             <button
               type="button"
               onClick={exportCsv}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#d3d9e2] bg-white px-3 py-2 text-[13px] font-medium text-[#33415a] hover:bg-[#f3f5f9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#cfcfcf] bg-white px-3 py-2 text-[13px] font-medium text-[#3a3a3a] hover:bg-[#f5f6f5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
             >
               <Download className="h-3.5 w-3.5" />
               CSV出力
             </button>
           </div>
-          <p className="text-center text-[11px] text-[#8792a2]" aria-live="polite">
+          <p className="text-center text-[11px] text-[#8c8c8c]" aria-live="polite">
             {mode === "demo"
               ? "見本データを表示中:変更は画面内のみで保存されません"
               : isSaving
@@ -943,7 +943,7 @@ function EntryCard({
 
   if (entry.kind === "off") {
     return (
-      <div className={`flex h-[76px] items-center justify-center rounded-lg border text-xs text-[#5b677a] ${meta.card} ${dim ? "opacity-30" : ""}`}>
+      <div className={`flex h-[76px] items-center justify-center rounded-lg border text-xs text-[#5e5e5e] ${meta.card} ${dim ? "opacity-30" : ""}`}>
         休工
       </div>
     );
@@ -958,27 +958,27 @@ function EntryCard({
       type="button"
       onClick={onOpen}
       aria-label={`${projectName} ${fmtMd(entry.date)} ${entry.title} ${entry.start}-${entry.end} 割当${entry.memberIds.length}名/必要${entry.requiredCount}名${status ? `(${status})` : ""}`}
-      className={`relative flex h-[76px] w-full flex-col justify-between rounded-lg border px-1.5 py-1 text-left transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] ${meta.card} ${
+      className={`relative flex h-[76px] w-full flex-col justify-between rounded-lg border px-1.5 py-1 text-left transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${meta.card} ${
         short ? "ring-2 ring-[#e5484d]" : ""
       } ${dim ? "opacity-30" : ""}`}
     >
       <span className="flex min-w-0 items-center gap-1">
         <Icon className={`h-3.5 w-3.5 flex-shrink-0 ${meta.icon_}`} aria-hidden />
-        <span className="truncate text-xs font-semibold text-[#0f1b2d]">{entry.title}</span>
+        <span className="truncate text-xs font-semibold text-[#1b1b1b]">{entry.title}</span>
       </span>
-      <span className="text-[11px] text-[#5b677a]">
+      <span className="text-[11px] text-[#5e5e5e]">
         {entry.start}-{entry.end}
       </span>
       <span className="flex items-center justify-between gap-1">
         <span
           className={`inline-flex items-center gap-0.5 rounded-full px-1.5 text-[11px] font-semibold ${
-            short ? "bg-[#c62828] text-white" : "bg-white text-[#33415a]"
+            short ? "bg-[#c62828] text-white" : "bg-white text-[#3a3a3a]"
           }`}
         >
           <Users className="h-2.5 w-2.5" aria-hidden />
           {entry.memberIds.length}/{entry.requiredCount}
         </span>
-        {conflict && <TriangleAlert className="h-3.5 w-3.5 text-[#b97a12]" aria-hidden />}
+        {conflict && <TriangleAlert className="h-3.5 w-3.5 text-[#f08300]" aria-hidden />}
       </span>
     </button>
   );
@@ -1008,21 +1008,21 @@ function TodayCard({
 
   return (
     <section className="rounded-xl bg-white shadow-[0_1px_2px_rgba(15,27,45,0.05),0_4px_16px_rgba(15,27,45,0.06)] p-3" aria-labelledby="today-heading">
-      <h2 id="today-heading" className="mb-2 text-[15px] font-semibold text-[#0f1b2d]">
+      <h2 id="today-heading" className="mb-2 text-[15px] font-semibold text-[#1b1b1b]">
         本日のスケジュール
-        <span className="ml-1 text-[13px] font-normal text-[#5b677a]">
+        <span className="ml-1 text-[13px] font-normal text-[#5e5e5e]">
           ({fmtMd(today)} {WEEKDAY[dayOfWeek(today)]})
         </span>
       </h2>
-      <div className="mb-3 grid grid-cols-3 divide-x divide-[#eef1f5] rounded-lg border border-[#eef1f5] bg-[#f3f5f9] py-1.5 text-center">
+      <div className="mb-3 grid grid-cols-3 divide-x divide-[#ededed] rounded-lg border border-[#ededed] bg-[#f5f6f5] py-1.5 text-center">
         <Stat label="稼働現場" value={todays.length} unit="" />
         <Stat label="稼働人員" value={people} unit="名" />
         <Stat label="不足人数" value={missing} unit="名" alert={missing > 0} />
       </div>
-      <div className="mb-1 text-xs font-semibold text-[#5b677a]">主な予定</div>
-      <ul className="flex flex-col divide-y divide-[#eef1f5]">
-        {!todayInWeek && <li className="py-2 text-xs text-[#8792a2]">表示中の週に本日は含まれません</li>}
-        {todayInWeek && todays.length === 0 && <li className="py-2 text-xs text-[#8792a2]">本日の予定はありません</li>}
+      <div className="mb-1 text-xs font-semibold text-[#5e5e5e]">主な予定</div>
+      <ul className="flex flex-col divide-y divide-[#ededed]">
+        {!todayInWeek && <li className="py-2 text-xs text-[#8c8c8c]">表示中の週に本日は含まれません</li>}
+        {todayInWeek && todays.length === 0 && <li className="py-2 text-xs text-[#8c8c8c]">本日の予定はありません</li>}
         {todays.slice(0, 4).map((e) => {
           const meta = KIND_META[e.kind];
           const Icon = meta.icon;
@@ -1031,16 +1031,16 @@ function TodayCard({
               <button
                 type="button"
                 onClick={() => onOpen(e.id)}
-                className="flex w-full items-center gap-2 py-1.5 text-left hover:bg-[#f3f5f9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+                className="flex w-full items-center gap-2 py-1.5 text-left hover:bg-[#f5f6f5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
               >
                 <Icon className={`h-3.5 w-3.5 flex-shrink-0 ${meta.icon_}`} aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-[#0f1b2d]">{e.title}</span>
-                  <span className="block truncate text-[11px] text-[#5b677a]">
+                  <span className="block truncate text-xs font-semibold text-[#1b1b1b]">{e.title}</span>
+                  <span className="block truncate text-[11px] text-[#5e5e5e]">
                     {shortName(projectById.get(e.projectId)?.name ?? "")}
                   </span>
                 </span>
-                <span className="text-[11px] text-[#5b677a]">
+                <span className="text-[11px] text-[#5e5e5e]">
                   {e.start}-{e.end}
                 </span>
               </button>
@@ -1068,27 +1068,27 @@ function IssueGroup({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(!!defaultOpen && count > 0);
-  const color = tone === "rose" ? "text-[#c62828]" : "text-[#8a5200]";
+  const color = tone === "rose" ? "text-[#c62828]" : "text-[#9a4f00]";
   return (
-    <div className="rounded-lg border border-[#e6eaf0] bg-white">
+    <div className="rounded-lg border border-[#e2e2e2] bg-white">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         disabled={count === 0}
-        className="flex w-full items-start gap-2 px-2 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] disabled:cursor-default"
+        className="flex w-full items-start gap-2 px-2 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] disabled:cursor-default"
       >
         <TriangleAlert className={`mt-0.5 h-4 w-4 flex-shrink-0 ${color}`} aria-hidden />
         <span className="min-w-0 flex-1">
           <span className={`block text-[13px] font-semibold ${color}`}>{title}</span>
-          <span className="block text-[11px] text-[#5b677a]">{desc}</span>
+          <span className="block text-[11px] text-[#5e5e5e]">{desc}</span>
         </span>
-        <span className={`text-[13px] font-semibold ${count > 0 ? color : "text-[#8792a2]"}`}>{count}件</span>
+        <span className={`text-[13px] font-semibold ${count > 0 ? color : "text-[#8c8c8c]"}`}>{count}件</span>
         {count > 0 && (
-          <ChevronDown className={`h-4 w-4 text-[#8792a2] transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden />
+          <ChevronDown className={`h-4 w-4 text-[#8c8c8c] transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden />
         )}
       </button>
-      {open && count > 0 && <ul className="flex flex-col gap-1 border-t border-[#eef1f5] p-1.5">{children}</ul>}
+      {open && count > 0 && <ul className="flex flex-col gap-1 border-t border-[#ededed] p-1.5">{children}</ul>}
     </div>
   );
 }
@@ -1107,10 +1107,10 @@ function BookingItem({
   onOpen: (id: string) => void;
 }) {
   return (
-    <li className="rounded bg-[#fff4dc] px-2 py-1.5 text-xs">
-      <div className="font-semibold text-[#0f1b2d]">
+    <li className="rounded bg-[#fff1dd] px-2 py-1.5 text-xs">
+      <div className="font-semibold text-[#1b1b1b]">
         {memberName}
-        <span className="ml-1 font-normal text-[#5b677a]">
+        <span className="ml-1 font-normal text-[#5e5e5e]">
           {fmtMd(booking.date)}({WEEKDAY[dayOfWeek(booking.date)]})
         </span>
       </div>
@@ -1122,7 +1122,7 @@ function BookingItem({
               key={id}
               type="button"
               onClick={() => onOpen(id)}
-              className="rounded border border-[#f0d28f] bg-white px-1.5 py-0.5 text-[11px] text-[#8a5200] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+              className="rounded border border-[#f5c98a] bg-white px-1.5 py-0.5 text-[11px] text-[#9a4f00] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
             >
               {shortName(projectById.get(e?.projectId ?? "")?.name ?? "")}
             </button>
@@ -1147,11 +1147,11 @@ function ShortageItem({
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full items-center gap-2 rounded bg-[#fdecec] px-2 py-1.5 text-left text-xs hover:bg-[#fbdcdc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+        className="flex w-full items-center gap-2 rounded bg-[#fdecec] px-2 py-1.5 text-left text-xs hover:bg-[#fbdcdc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
       >
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-[#0f1b2d]">{projectName}</span>
-          <span className="text-[11px] text-[#5b677a]">
+          <span className="block truncate font-semibold text-[#1b1b1b]">{projectName}</span>
+          <span className="text-[11px] text-[#5e5e5e]">
             {fmtMd(shortage.date)}({WEEKDAY[dayOfWeek(shortage.date)]}) 割当 {shortage.assigned}/{shortage.required}名
           </span>
         </span>
@@ -1229,15 +1229,15 @@ function EntryDialog({
 
   return (
     <Modal labelledBy="entry-dialog-title" onClose={onClose}>
-      <div className="flex items-start gap-2 border-b border-[#eef1f5] px-4 py-3">
+      <div className="flex items-start gap-2 border-b border-[#ededed] px-4 py-3">
         <span className={`flex h-8 w-8 items-center justify-center rounded-lg border ${meta.card}`}>
           <Icon className={`h-4 w-4 ${meta.icon_}`} aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-xs text-[#5b677a]">
+          <div className="text-xs text-[#5e5e5e]">
             {meta.label}・{fmtMd(entry.date)}({WEEKDAY[dayOfWeek(entry.date)]}) {entry.start}-{entry.end}
           </div>
-          <h2 id="entry-dialog-title" className="truncate text-base font-semibold text-[#0f1b2d]">
+          <h2 id="entry-dialog-title" className="truncate text-base font-semibold text-[#1b1b1b]">
             {entry.title}
           </h2>
         </div>
@@ -1248,32 +1248,32 @@ function EntryDialog({
 
       <div className="max-h-[70vh] overflow-y-auto px-4 py-3">
         <dl className="grid grid-cols-[72px_1fr] gap-x-2 gap-y-1 text-[13px]">
-          <dt className="text-[#5b677a]">案件</dt>
-          <dd className="font-medium text-[#0f1b2d]">{project?.name}</dd>
-          <dt className="text-[#5b677a]">職長</dt>
-          <dd className="text-[#0f1b2d]">{entry.foremanId ? memberById.get(entry.foremanId)?.name : "未設定"}</dd>
-          <dt className="text-[#5b677a]">状態</dt>
-          <dd className="text-[#0f1b2d]">{STATUS_LABEL[entry.status]}</dd>
+          <dt className="text-[#5e5e5e]">案件</dt>
+          <dd className="font-medium text-[#1b1b1b]">{project?.name}</dd>
+          <dt className="text-[#5e5e5e]">職長</dt>
+          <dd className="text-[#1b1b1b]">{entry.foremanId ? memberById.get(entry.foremanId)?.name : "未設定"}</dd>
+          <dt className="text-[#5e5e5e]">状態</dt>
+          <dd className="text-[#1b1b1b]">{STATUS_LABEL[entry.status]}</dd>
           {project?.address && (
             <>
-              <dt className="text-[#5b677a]">住所</dt>
-              <dd className="flex items-center gap-1 text-[#0f1b2d]">
-                <MapPin className="h-3 w-3 text-[#8792a2]" aria-hidden />
+              <dt className="text-[#5e5e5e]">住所</dt>
+              <dd className="flex items-center gap-1 text-[#1b1b1b]">
+                <MapPin className="h-3 w-3 text-[#8c8c8c]" aria-hidden />
                 {project.address}
               </dd>
             </>
           )}
           {entry.memo && (
             <>
-              <dt className="text-[#5b677a]">メモ</dt>
-              <dd className="whitespace-pre-wrap text-[#0f1b2d]">{entry.memo}</dd>
+              <dt className="text-[#5e5e5e]">メモ</dt>
+              <dd className="whitespace-pre-wrap text-[#1b1b1b]">{entry.memo}</dd>
             </>
           )}
         </dl>
 
         {/* 必要人数 */}
-        <div className="mt-3 flex items-center gap-3 rounded-lg border border-[#e6eaf0] bg-[#f3f5f9] px-3 py-2">
-          <span className="text-[13px] font-semibold text-[#33415a]">必要人数</span>
+        <div className="mt-3 flex items-center gap-3 rounded-lg border border-[#e2e2e2] bg-[#f5f6f5] px-3 py-2">
+          <span className="text-[13px] font-semibold text-[#3a3a3a]">必要人数</span>
           {canEdit && (
           <div className="flex items-center gap-1">
             <IconButton label="必要人数を減らす" onClick={() => onRequired(entry.requiredCount - 1)} disabled={entry.requiredCount <= 1}>
@@ -1290,15 +1290,15 @@ function EntryDialog({
                 if (e.key === "Enter") commitDraft();
               }}
               aria-label="必要人数"
-              className="w-12 rounded border border-[#d3d9e2] bg-white px-1 py-1 text-center text-[15px] font-semibold focus:border-[#2459d6] focus:outline-none focus:ring-1 focus:ring-[#2459d6]"
+              className="w-12 rounded border border-[#cfcfcf] bg-white px-1 py-1 text-center text-[15px] font-semibold focus:border-[#008767] focus:outline-none focus:ring-1 focus:ring-[#008767]"
             />
             <IconButton label="必要人数を増やす" onClick={() => onRequired(entry.requiredCount + 1)} disabled={entry.requiredCount >= MAX_REQUIRED}>
               <Plus className="h-3.5 w-3.5" />
             </IconButton>
-            <span className="text-[13px] text-[#5b677a]">名</span>
+            <span className="text-[13px] text-[#5e5e5e]">名</span>
           </div>
           )}
-          {!canEdit && <span className="text-[15px] font-semibold text-[#0f1b2d]">{entry.requiredCount}名</span>}
+          {!canEdit && <span className="text-[15px] font-semibold text-[#1b1b1b]">{entry.requiredCount}名</span>}
           <span
             role="status"
             className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold ${
@@ -1310,25 +1310,25 @@ function EntryDialog({
         </div>
 
         {/* 割当済み */}
-        <h3 className="mb-1 mt-3 text-[13px] font-semibold text-[#33415a]">割り当て済み({entry.memberIds.length}名)</h3>
+        <h3 className="mb-1 mt-3 text-[13px] font-semibold text-[#3a3a3a]">割り当て済み({entry.memberIds.length}名)</h3>
         <ul className="flex flex-col gap-1">
-          {entry.memberIds.length === 0 && <li className="text-[13px] text-[#8792a2]">まだ誰も割り当てられていません</li>}
+          {entry.memberIds.length === 0 && <li className="text-[13px] text-[#8c8c8c]">まだ誰も割り当てられていません</li>}
           {entry.memberIds.map((id) => {
             const m = memberById.get(id);
             const other = otherSite(id);
             return (
-              <li key={id} className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${conflictIds.has(id) ? "border-[#f0d28f] bg-[#fff4dc]" : "border-[#eef1f5]"}`}>
+              <li key={id} className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${conflictIds.has(id) ? "border-[#f5c98a] bg-[#fff1dd]" : "border-[#ededed]"}`}>
                 <Avatar name={m?.name ?? "?"} foreman={id === entry.foremanId} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-semibold text-[#0f1b2d]">
+                  <span className="block text-[13px] font-semibold text-[#1b1b1b]">
                     {m?.name}
-                    {id === entry.foremanId && <span className="ml-1 text-[11px] font-normal text-[#1b46ac]">職長</span>}
+                    {id === entry.foremanId && <span className="ml-1 text-[11px] font-normal text-[#006c51]">職長</span>}
                   </span>
-                  <span className="block text-[11px] text-[#5b677a]">
+                  <span className="block text-[11px] text-[#5e5e5e]">
                     {m?.role}・{m?.team}
                   </span>
                   {other && (
-                    <span className="flex items-center gap-0.5 text-[11px] font-semibold text-[#8a5200]">
+                    <span className="flex items-center gap-0.5 text-[11px] font-semibold text-[#9a4f00]">
                       <TriangleAlert className="h-3 w-3" aria-hidden />
                       同日に「{shortName(projectById.get(other.projectId)?.name ?? "")}」にも入っています
                     </span>
@@ -1338,7 +1338,7 @@ function EntryDialog({
                 <button
                   type="button"
                   onClick={() => onUnassign(id)}
-                  className="inline-flex items-center gap-1 rounded border border-[#d3d9e2] bg-white px-2 py-1 text-xs text-[#33415a] hover:bg-[#f3f5f9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+                  className="inline-flex items-center gap-1 rounded border border-[#cfcfcf] bg-white px-2 py-1 text-xs text-[#3a3a3a] hover:bg-[#f5f6f5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
                 >
                   <UserMinus className="h-3.5 w-3.5" aria-hidden />
                   外す
@@ -1353,16 +1353,16 @@ function EntryDialog({
         {canEdit && (
         <>
         <div className="mb-1 mt-3 flex items-center justify-between gap-2">
-          <h3 className="text-[13px] font-semibold text-[#33415a]">メンバーを追加</h3>
+          <h3 className="text-[13px] font-semibold text-[#3a3a3a]">メンバーを追加</h3>
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8792a2]" aria-hidden />
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8c8c8c]" aria-hidden />
             <input
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="名前・班で検索"
               aria-label="メンバー検索"
-              className="w-40 rounded border border-[#d3d9e2] py-1 pl-6 pr-2 text-[13px] focus:border-[#2459d6] focus:outline-none focus:ring-1 focus:ring-[#2459d6]"
+              className="w-40 rounded border border-[#cfcfcf] py-1 pl-6 pr-2 text-[13px] focus:border-[#008767] focus:outline-none focus:ring-1 focus:ring-[#008767]"
             />
           </div>
         </div>
@@ -1370,17 +1370,17 @@ function EntryDialog({
           {candidates.map((m) => {
             const other = otherSite(m.id);
             return (
-              <li key={m.id} className="flex items-center gap-2 rounded-lg border border-[#eef1f5] px-2 py-1">
+              <li key={m.id} className="flex items-center gap-2 rounded-lg border border-[#ededed] px-2 py-1">
                 <Avatar name={m.name} foreman={m.isForeman} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] text-[#0f1b2d]">
+                  <span className="block text-[13px] text-[#1b1b1b]">
                     {m.name}
-                    <span className="ml-1 text-[11px] text-[#5b677a]">
+                    <span className="ml-1 text-[11px] text-[#5e5e5e]">
                       {m.role}・{m.team}
                     </span>
                   </span>
                   {other ? (
-                    <span className="text-[11px] text-[#8a5200]">この日は「{shortName(projectById.get(other.projectId)?.name ?? "")}」</span>
+                    <span className="text-[11px] text-[#9a4f00]">この日は「{shortName(projectById.get(other.projectId)?.name ?? "")}」</span>
                   ) : (
                     <span className="text-[11px] text-[#1a6b3c]">この日は空き</span>
                   )}
@@ -1388,7 +1388,7 @@ function EntryDialog({
                 <button
                   type="button"
                   onClick={() => onAssign(m.id)}
-                  className="inline-flex items-center gap-1 rounded bg-[#2459d6] px-2 py-1 text-xs font-semibold text-white hover:bg-[#1b46ac] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] focus-visible:ring-offset-1"
+                  className="inline-flex items-center gap-1 rounded bg-[#008767] px-2 py-1 text-xs font-semibold text-white hover:bg-[#006c51] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
                 >
                   <UserPlus className="h-3.5 w-3.5" aria-hidden />
                   入れる
@@ -1401,7 +1401,7 @@ function EntryDialog({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-[#eef1f5] px-4 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-t border-[#ededed] px-4 py-2.5">
         {canEdit ? (
           confirmDelete ? (
             <span className="flex items-center gap-2 text-[13px] text-[#c62828]">
@@ -1416,7 +1416,7 @@ function EntryDialog({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(false)}
-                className="rounded-lg px-2 py-1 text-[13px] text-[#5b677a] hover:bg-[#eef1f5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+                className="rounded-lg px-2 py-1 text-[13px] text-[#5e5e5e] hover:bg-[#ededed] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
               >
                 やめる
               </button>
@@ -1432,12 +1432,12 @@ function EntryDialog({
             </button>
           )
         ) : (
-          <span className="text-[11px] text-[#8792a2]">閲覧のみ</span>
+          <span className="text-[11px] text-[#8c8c8c]">閲覧のみ</span>
         )}
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg bg-[#0f1b2d] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#0f1b2d] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] focus-visible:ring-offset-1"
+          className="rounded-lg bg-[#1b1b1b] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#1b1b1b] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
         >
           閉じる
         </button>
@@ -1519,14 +1519,14 @@ function AddEntryDialog({
     });
   };
 
-  const field = "w-full rounded-lg border border-[#d3d9e2] px-2 py-1.5 text-[13px] focus:border-[#2459d6] focus:outline-none focus:ring-1 focus:ring-[#2459d6]";
+  const field = "w-full rounded-lg border border-[#cfcfcf] px-2 py-1.5 text-[13px] focus:border-[#008767] focus:outline-none focus:ring-1 focus:ring-[#008767]";
 
   return (
     <Modal labelledBy="add-dialog-title" onClose={onClose}>
       <form onSubmit={submit} noValidate>
-        <div className="flex items-center gap-2 border-b border-[#eef1f5] px-4 py-3">
-          <CalendarPlus className="h-4 w-4 text-[#2459d6]" aria-hidden />
-          <h2 id="add-dialog-title" className="flex-1 text-base font-semibold text-[#0f1b2d]">
+        <div className="flex items-center gap-2 border-b border-[#ededed] px-4 py-3">
+          <CalendarPlus className="h-4 w-4 text-[#008767]" aria-hidden />
+          <h2 id="add-dialog-title" className="flex-1 text-base font-semibold text-[#1b1b1b]">
             予定を追加
           </h2>
           <IconButton label="閉じる" onClick={onClose}>
@@ -1535,7 +1535,7 @@ function AddEntryDialog({
         </div>
         <div className="grid max-h-[70vh] grid-cols-2 gap-x-3 gap-y-2 overflow-y-auto px-4 py-3 text-[13px]">
           <label className="col-span-2 flex flex-col gap-1">
-            <span className="font-semibold text-[#33415a]">現場(案件)</span>
+            <span className="font-semibold text-[#3a3a3a]">現場(案件)</span>
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={field} required>
               <option value="">選択してください</option>
               {sites.map((s) => (
@@ -1546,7 +1546,7 @@ function AddEntryDialog({
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#33415a]">日付</span>
+            <span className="font-semibold text-[#3a3a3a]">日付</span>
             <select value={date} onChange={(e) => setDate(e.target.value)} className={field}>
               {weekDates.map((d) => (
                 <option key={d} value={d}>
@@ -1556,7 +1556,7 @@ function AddEntryDialog({
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#33415a]">工程タイプ</span>
+            <span className="font-semibold text-[#3a3a3a]">工程タイプ</span>
             <select value={kind} onChange={(e) => changeKind(e.target.value as EntryKind)} className={field}>
               {KIND_ORDER.map((k) => (
                 <option key={k} value={k}>
@@ -1566,7 +1566,7 @@ function AddEntryDialog({
             </select>
           </label>
           <label className="col-span-2 flex flex-col gap-1">
-            <span className="font-semibold text-[#33415a]">工程名</span>
+            <span className="font-semibold text-[#3a3a3a]">工程名</span>
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -1579,15 +1579,15 @@ function AddEntryDialog({
           {kind !== "off" && (
             <>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#33415a]">開始</span>
+                <span className="font-semibold text-[#3a3a3a]">開始</span>
                 <input type="time" value={start} onChange={(e) => setStart(e.target.value)} className={field} />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#33415a]">終了</span>
+                <span className="font-semibold text-[#3a3a3a]">終了</span>
                 <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} className={field} />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#33415a]">必要人数</span>
+                <span className="font-semibold text-[#3a3a3a]">必要人数</span>
                 <input
                   type="number"
                   min={1}
@@ -1598,7 +1598,7 @@ function AddEntryDialog({
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#33415a]">職長</span>
+                <span className="font-semibold text-[#3a3a3a]">職長</span>
                 <select value={foremanId} onChange={(e) => setForemanId(e.target.value)} className={field}>
                   <option value="">未設定</option>
                   {foremen.map((m) => (
@@ -1611,7 +1611,7 @@ function AddEntryDialog({
             </>
           )}
           <label className="col-span-2 flex flex-col gap-1">
-            <span className="font-semibold text-[#33415a]">メモ(任意)</span>
+            <span className="font-semibold text-[#3a3a3a]">メモ(任意)</span>
             <textarea value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={2000} rows={2} className={field} />
           </label>
           {(error || duplicate) && (
@@ -1620,18 +1620,18 @@ function AddEntryDialog({
             </p>
           )}
         </div>
-        <div className="flex items-center justify-end gap-2 border-t border-[#eef1f5] px-4 py-2.5">
+        <div className="flex items-center justify-end gap-2 border-t border-[#ededed] px-4 py-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-3 py-1.5 text-[13px] text-[#5b677a] hover:bg-[#eef1f5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+            className="rounded-lg px-3 py-1.5 text-[13px] text-[#5e5e5e] hover:bg-[#ededed] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
           >
             キャンセル
           </button>
           <button
             type="submit"
             disabled={duplicate}
-            className="rounded-lg bg-[#2459d6] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#1b46ac] disabled:cursor-not-allowed disabled:bg-[#d3d9e2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] focus-visible:ring-offset-1"
+            className="rounded-lg bg-[#008767] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#006c51] disabled:cursor-not-allowed disabled:bg-[#cfcfcf] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
           >
             追加する
           </button>
@@ -1671,8 +1671,8 @@ function AssignDialog({
 
   return (
     <Modal labelledBy="assign-dialog-title" onClose={onClose}>
-      <div className="flex items-center gap-2 border-b border-[#eef1f5] px-4 py-3">
-        <h2 id="assign-dialog-title" className="flex-1 text-base font-semibold text-[#0f1b2d]">
+      <div className="flex items-center gap-2 border-b border-[#ededed] px-4 py-3">
+        <h2 id="assign-dialog-title" className="flex-1 text-base font-semibold text-[#1b1b1b]">
           {title}
         </h2>
         <IconButton label="閉じる" onClick={onClose}>
@@ -1680,7 +1680,7 @@ function AssignDialog({
         </IconButton>
       </div>
       <div className="px-4 py-3">
-        {memberNames && <p className="mb-2 text-[13px] text-[#5b677a]">対象: {memberNames.join("、")}</p>}
+        {memberNames && <p className="mb-2 text-[13px] text-[#5e5e5e]">対象: {memberNames.join("、")}</p>}
         <div role="radiogroup" aria-label="日付" className="mb-3 flex flex-wrap gap-1">
           {weekDates.map((d) => (
             <button
@@ -1689,8 +1689,8 @@ function AssignDialog({
               role="radio"
               aria-checked={d === date}
               onClick={() => setDate(d)}
-              className={`rounded-lg border px-2 py-1 text-[13px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] ${
-                d === date ? "border-[#2459d6] bg-[#2459d6] font-semibold text-white" : "border-[#d3d9e2] bg-white text-[#33415a] hover:bg-[#f3f5f9]"
+              className={`rounded-lg border px-2 py-1 text-[13px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${
+                d === date ? "border-[#008767] bg-[#008767] font-semibold text-white" : "border-[#cfcfcf] bg-white text-[#3a3a3a] hover:bg-[#f5f6f5]"
               }`}
             >
               {fmtMd(d)}({WEEKDAY[dayOfWeek(d)]})
@@ -1698,7 +1698,7 @@ function AssignDialog({
           ))}
         </div>
         <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-          {options.length === 0 && <li className="py-4 text-center text-[13px] text-[#8792a2]">この日の現場予定はありません</li>}
+          {options.length === 0 && <li className="py-4 text-center text-[13px] text-[#8c8c8c]">この日の現場予定はありません</li>}
           {options.map((e) => {
             const meta = KIND_META[e.kind];
             const Icon = meta.icon;
@@ -1710,18 +1710,18 @@ function AssignDialog({
                   type="button"
                   disabled={already}
                   onClick={() => onAssign(e.id)}
-                  className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] ${meta.card}`}
+                  className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${meta.card}`}
                 >
                   <Icon className={`h-4 w-4 flex-shrink-0 ${meta.icon_}`} aria-hidden />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-semibold text-[#0f1b2d]">
+                    <span className="block truncate text-[13px] font-semibold text-[#1b1b1b]">
                       {projectById.get(e.projectId)?.name}
                     </span>
-                    <span className="block text-[11px] text-[#5b677a]">
+                    <span className="block text-[11px] text-[#5e5e5e]">
                       {e.title} {e.start}-{e.end}
                     </span>
                   </span>
-                  <span className={`rounded-full px-1.5 text-[11px] font-semibold ${missing > 0 ? "bg-[#c62828] text-white" : "bg-white text-[#5b677a]"}`}>
+                  <span className={`rounded-full px-1.5 text-[11px] font-semibold ${missing > 0 ? "bg-[#c62828] text-white" : "bg-white text-[#5e5e5e]"}`}>
                     {already ? "割当済" : missing > 0 ? `${missing}名不足` : `${e.memberIds.length}/${e.requiredCount}名`}
                   </span>
                 </button>
@@ -1770,7 +1770,7 @@ function Modal({ labelledBy, onClose, children }: { labelledBy: string; onClose:
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1b2d]/40 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1b1b1b]/40 p-4" onMouseDown={onClose}>
       <div
         ref={ref}
         role="dialog"
@@ -1802,7 +1802,7 @@ function IconButton({
       aria-label={label}
       onClick={onClick}
       disabled={disabled}
-      className="flex h-7 w-7 items-center justify-center rounded-lg text-[#5b677a] hover:bg-[#eef1f5] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6]"
+      className="flex h-7 w-7 items-center justify-center rounded-lg text-[#5e5e5e] hover:bg-[#ededed] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
     >
       {children}
     </button>
@@ -1823,15 +1823,15 @@ function FilterSelect({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col rounded-lg border border-[#e6eaf0] px-2 py-0.5">
-      <label htmlFor={id} className="text-[11px] text-[#5b677a]">
+    <div className="flex flex-col rounded-lg border border-[#e2e2e2] px-2 py-0.5">
+      <label htmlFor={id} className="text-[11px] text-[#5e5e5e]">
         {label}
       </label>
       <select
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="max-w-[150px] border-0 bg-transparent p-0 pr-6 text-[13px] font-medium text-[#0f1b2d] focus:ring-0"
+        className="max-w-[150px] border-0 bg-transparent p-0 pr-6 text-[13px] font-medium text-[#1b1b1b] focus:ring-0"
       >
         {children}
       </select>
@@ -1855,8 +1855,8 @@ function ViewToggle({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[13px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2459d6] ${
-        active ? "bg-[#2459d6] text-white" : "text-[#5b677a] hover:bg-[#eef1f5]"
+      className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[13px] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${
+        active ? "bg-[#008767] text-white" : "text-[#5e5e5e] hover:bg-[#ededed]"
       }`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden />
@@ -1869,7 +1869,7 @@ function Avatar({ name, foreman }: { name: string; foreman?: boolean }) {
   return (
     <span
       className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-        foreman ? "bg-[#2459d6] text-white" : "bg-[#e6eaf0] text-[#33415a]"
+        foreman ? "bg-[#008767] text-white" : "bg-[#e2e2e2] text-[#3a3a3a]"
       }`}
       aria-hidden
     >
@@ -1881,8 +1881,8 @@ function Avatar({ name, foreman }: { name: string; foreman?: boolean }) {
 function Stat({ label, value, unit, alert }: { label: string; value: number; unit: string; alert?: boolean }) {
   return (
     <div>
-      <div className="text-[11px] text-[#5b677a]">{label}</div>
-      <div className={`text-lg font-bold leading-tight ${alert ? "text-[#c62828]" : "text-[#0f1b2d]"}`}>
+      <div className="text-[11px] text-[#5e5e5e]">{label}</div>
+      <div className={`text-lg font-bold leading-tight ${alert ? "text-[#c62828]" : "text-[#1b1b1b]"}`}>
         {value}
         <span className="ml-0.5 text-[11px] font-normal">{unit}</span>
       </div>
@@ -1893,7 +1893,7 @@ function Stat({ label, value, unit, alert }: { label: string; value: number; uni
 function EmptyRow({ cols, children }: { cols: number; children: ReactNode }) {
   return (
     <tr>
-      <td colSpan={cols} className="px-3 py-10 text-center text-[13px] text-[#5b677a]">
+      <td colSpan={cols} className="px-3 py-10 text-center text-[13px] text-[#5e5e5e]">
         {children}
       </td>
     </tr>
