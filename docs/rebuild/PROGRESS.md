@@ -11,9 +11,9 @@
 - **進行中フェーズ**: 🎯 **クラフトバンク機能の踏襲(ブランチ `feature/craftbank-parity`、未 push)**
 - **完了タスク**: 58 / 約 138
 - **最終更新**: 2026-11-28
-- **最終セッション ID**: **S32(デザイン基準 DESIGN.md 作成 + 手配表の初期3案)**
+- **最終セッション ID**: **S33(手配表デザイン v2:見やすさ×斬新さで3案を作り直し)**
 - **デザインの固定基準**: リポジトリ直下 `DESIGN.md`(全ページが従う。旧 design-system-tokens.md は不採用)
-- **⏸ 畠中様の選択待ち**: 手配表の3案 `design/proposals/2026-11-28_schedule-3options.html`(A/B/C)。選ばれるまで src/ の作り直しはしない
+- **⏸ 畠中様の選択待ち**: 手配表の3案 v2 `design/proposals/2026-11-28_schedule-3options-v2.html`(A 配置盤 / B 点で読む週間表 / C 宮城マップ)。v1 は不採用。選ばれるまで src/ の作り直しはしない
 - **踏襲状況の一覧**: `docs/rebuild/CRAFTBANK-PARITY.md`
 - **0014_schedules**: 2026-11-28 に本番 Supabase へ適用済み(コーディネーター側の Supabase 連携で実施)。画面コードはブランチ `feature/craftbank-parity` のみ(push は畠中様が実行予定)
 - **次セッションでやること**:
