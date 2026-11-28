@@ -1,47 +1,79 @@
 /*
- * 配置盤(手配表 A 案)の見た目。
- * 基準: DESIGN.md §2(余白 4px 刻み・角丸 6px まで・意味色は文字と併記)/ §9・§10(配置盤)。
- * 色と書体はこの画面だけに閉じるため、Tailwind の共通トークンではなく CSS Modules に置いている。
+ * 配置盤(手配表 A 案)の見た目 — 第 2 版(2026-11-28 畠中様の指摘で作り直し)。
+ *
+ * 指摘: ①地味・古い(墨と朱、方眼、角ばった枠)②ごちゃつく(枠・線・文字が多い)③安っぽい(余白と文字の強弱が弱い)
+ * 方針:
+ *  - 枠線をほぼやめ、白い面 + 淡い地 + 余白で区切る。線は「空き枠」と「重複の線」だけに残す
+ *  - 色は 青(操作・選択)1 色 + 意味色 3 つ(赤=不足 / 琥珀=重複 / 緑=そろった)。意味は必ず文字のバッジで併記
+ *  - 文字は 3 段(大きい数字・見出し / 本文 / 補助)に絞り、補助情報(住所・役割)は目立たせない
+ * 色と書体はこの画面だけに閉じるため CSS Modules に置いている。
  */
 
 .root {
-  --ink: #16202e;
-  --sub: #5d6675;
-  --paper: #f6f7f5;
-  --grid: #e6e9e4;
-  --card: #fff;
-  --line: #dfe3dd;
-  --shu: #d9411e; /* 不足(線・面) */
-  --shu-text: #b8320f; /* 不足(文字。白地で 4.5:1 以上) */
-  --ochre: #b7791f; /* 重複(線) */
-  --ochre-text: #8a5a00; /* 重複(文字。淡い地で 4.5:1 以上) */
-  --ok: #1f5e38;
+  --ink: #0f1b2d;
+  --sub: #5b677a; /* 白地で 5.6:1 */
+  --faint: #8792a2; /* 装飾・区切りのみ。文字には使わない */
+  --surface: #ffffff;
+  --well: #f3f5f9; /* 駒・列の中の淡い地 */
+  --line: #e6eaf0;
+  --primary: #2459d6;
+  --primary-dark: #1b46ac;
+  --primary-soft: #eaf0fe;
+  --short: #c62828; /* 不足(文字。白地で 5.9:1) */
+  --short-line: #e5484d;
+  --short-soft: #fdecec;
+  --dup: #8a5200; /* 重複(文字。淡い琥珀地で 5.5:1) */
+  --dup-line: #d9952b;
+  --dup-soft: #fff4dc;
+  --ok: #1a6b3c;
+  --ok-soft: #e6f4ea;
+  --radius: 12px;
+  --radius-s: 8px;
+  --shadow: 0 1px 2px rgba(15, 27, 45, 0.05), 0 4px 16px rgba(15, 27, 45, 0.06);
 
-  position: relative;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   color: var(--ink);
   font-size: 14px;
   line-height: 1.55;
-  background-color: var(--paper);
-  /* 方眼 = 配置盤の盤面。24px は列・駒の余白の基準と同じ */
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 24px 24px;
 }
-/* :where で詳細度を 0 にし、個々のボタンの色指定(.coachGo など)が必ず勝つようにする */
+/* :where で詳細度を 0 にし、個々のボタンの色指定が必ず勝つようにする */
 :where(.root) button {
   font: inherit;
   color: inherit;
 }
 .root :focus-visible {
-  outline: 2px solid #2348d3;
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 .num {
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- バッジ(意味を文字で伝える小さな札) ---------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.badgeShort {
+  background: var(--short-soft);
+  color: var(--short);
+}
+.badgeDup {
+  background: var(--dup-soft);
+  color: var(--dup);
+}
+.badgeOk {
+  background: var(--ok-soft);
+  color: var(--ok);
 }
 
 /* ---------- 見出し ---------- */
@@ -49,216 +81,233 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 12px 24px;
-  background: rgba(246, 247, 245, 0.94);
-  border-bottom: 1px solid var(--line);
+  gap: 4px 20px;
+  padding: 4px 4px 0;
 }
 .title {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 900;
   line-height: 1.3;
+  letter-spacing: 0.01em;
 }
 .brief {
   flex: 1;
   min-width: 240px;
+  font-size: 15px;
   color: var(--sub);
   word-break: auto-phrase;
 }
 .brief strong {
-  color: var(--shu-text);
+  color: var(--short);
+  font-weight: 700;
 }
 .help {
-  min-height: 36px;
-  padding: 4px 14px;
-  border: 1.5px solid var(--ink);
+  min-height: 40px;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
+  color: var(--sub);
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
 .help:hover {
-  background: var(--ink);
-  color: #fff;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
 }
 
 /* ---------- 日付 ---------- */
 .days {
   display: flex;
   gap: 4px;
-  padding: 12px 24px 0;
+  padding: 6px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow-x: auto;
 }
 .day {
-  flex: 1 0 104px;
-  padding: 8px 12px 10px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-bottom: 0;
+  flex: 1 0 96px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 0 10px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
   text-align: left;
   cursor: pointer;
+  transition: background 0.15s;
+}
+.day:hover {
+  background: var(--well);
+}
+.dayWeek {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sub);
 }
 .dayDate {
-  display: block;
-  font-size: 17px;
+  font-size: 22px;
   font-weight: 900;
-  line-height: 1.2;
-}
-.dayDate small {
-  font-size: 12px;
-  font-weight: 500;
+  line-height: 1.25;
 }
 .daySub {
-  display: block;
+  grid-column: 1;
   font-size: 12px;
   color: var(--sub);
 }
-.dayFlag {
-  display: block;
-  min-height: 17px;
+.dayFlags {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  align-self: end;
+}
+.dayToday {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
   font-size: 11px;
-  font-weight: 700;
-  color: var(--shu-text);
-}
-.gauge {
-  display: block;
-  position: relative;
-  height: 4px;
-  margin-top: 6px;
-  background: #e7e9e4;
-  overflow: hidden;
-}
-.gauge span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--ink);
-}
-.dayShort .gauge span {
-  background: var(--shu);
 }
 .day[aria-pressed="true"] {
   background: var(--ink);
-  border-color: var(--ink);
   color: #fff;
 }
+.day[aria-pressed="true"] .dayWeek,
 .day[aria-pressed="true"] .daySub {
-  color: #c9cfd8;
+  color: #c3cad6;
 }
-.day[aria-pressed="true"] .dayFlag {
-  color: #ffb39e;
-}
-.day[aria-pressed="true"] .gauge {
-  background: #3a4556;
-}
-.day[aria-pressed="true"] .gauge span {
+.day[aria-pressed="true"] .dayToday {
   background: #fff;
-}
-.day[aria-pressed="true"].dayShort .gauge span {
-  background: #ff7a59;
-}
-.dayToday {
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  font-size: 11px;
-  font-weight: 700;
-  vertical-align: 2px;
+  color: var(--ink);
 }
 
 /* ---------- やること ---------- */
 .todoWrap {
-  padding: 14px 24px 16px;
-  border-top: 1px solid var(--ink);
+  padding: 20px 24px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 .todoHead {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
-  margin-bottom: 8px;
-  font-size: 14px;
-  font-weight: 700;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  font-size: 17px;
+  font-weight: 900;
 }
 .todoHead small {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--sub);
 }
 .todo {
   display: flex;
   flex-direction: column;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .todoItem {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  gap: 12px;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 14px;
   align-items: center;
-  padding: 10px 12px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--shu);
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
 }
-.todoDup {
-  border-left-color: var(--ochre);
+.todoItem:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.todoItem:last-child {
+  padding-bottom: 0;
 }
 .todoNo {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: var(--ink);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
+  background: var(--short-soft);
+  color: var(--short);
+  font-size: 14px;
+  font-weight: 900;
+}
+.todoDup .todoNo {
+  background: var(--dup-soft);
+  color: var(--dup);
 }
 .todoText b {
   display: block;
-  font-size: 15px;
-  line-height: 1.4;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
   word-break: auto-phrase;
 }
 .todoText span {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--sub);
 }
 .todoActs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   justify-content: flex-end;
 }
 .act {
   min-height: 44px;
-  padding: 6px 14px;
-  border: 1.5px solid var(--ink);
-  background: #fff;
-  font-size: 13px;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  font-size: 14px;
   font-weight: 700;
-  white-space: nowrap;
   cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .act:hover {
-  background: var(--ink);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+.actPrimary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.actPrimary:hover {
+  border-color: var(--primary-dark);
+  background: var(--primary-dark);
   color: #fff;
 }
 .todoNone {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--sub);
 }
 .todoDone {
-  padding: 12px 14px;
-  background: #fff;
-  border: 1px solid #cfe3d6;
-  border-left: 4px solid #2b7a4b;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-s);
+  background: var(--ok-soft);
   color: var(--ok);
   font-weight: 700;
 }
@@ -266,21 +315,22 @@
 /* ---------- 盤面 ---------- */
 .stage {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  border-top: 1px solid var(--line);
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
 }
 .tray {
   padding: 16px;
-  border-right: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 .tray h3 {
-  margin-bottom: 4px;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 900;
 }
 .tray p {
-  margin-bottom: 10px;
+  margin: 2px 0 12px;
   font-size: 12px;
   color: var(--sub);
 }
@@ -289,32 +339,37 @@
   flex-direction: column;
   gap: 6px;
   min-height: 80px;
-  padding: 4px;
-  border: 1px dashed transparent;
+  border-radius: var(--radius-s);
+  outline: 2px dashed transparent;
+  outline-offset: 4px;
 }
 .trayEmpty {
   padding: 12px 4px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--sub);
 }
 .over {
-  border-color: var(--ink);
-  background: #fff;
+  outline-color: var(--primary) !important;
+  background: var(--primary-soft);
 }
 .back {
   display: block;
   width: 100%;
   min-height: 44px;
-  margin-bottom: 8px;
-  border: 1.5px dashed var(--ink);
-  background: #fff;
+  margin-bottom: 10px;
+  border: 1px dashed var(--primary);
+  border-radius: var(--radius-s);
+  background: var(--primary-soft);
+  color: var(--primary-dark);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 .boardScroll {
   overflow-x: auto;
-  padding: 16px 20px 24px;
+  /* 影と重複の線が切れないよう、内側に余白を持たせる */
+  margin: -8px;
+  padding: 8px 8px 16px;
 }
 .lanesWrap {
   position: relative;
@@ -325,81 +380,88 @@
   z-index: 1;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(184px, 1fr);
-  gap: 14px;
+  grid-auto-columns: minmax(216px, 1fr);
+  gap: 16px;
+  align-items: start;
 }
 .lane {
   display: flex;
   flex-direction: column;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--ink);
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
+/* 対応が必要な列だけ、上端に色を出す(そろっている列は静かにして、目が不足へ向くようにする) */
 .laneShort {
-  border-top-color: var(--shu);
+  box-shadow: inset 0 3px 0 var(--short-line), var(--shadow);
 }
 .laneConflict {
-  border-top-color: var(--ochre);
+  box-shadow: inset 0 3px 0 var(--dup-line), var(--shadow);
 }
 .laneOff {
-  border-top-color: #c7ccc5;
-  background: #fafbf9;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .laneHead {
   display: flex;
   flex-direction: column;
-  min-height: 132px;
-  padding: 12px 14px 10px;
-  border-bottom: 1px solid var(--line);
+  min-height: 118px;
+  padding: 16px 16px 12px;
 }
 .laneHead h3 {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 15px;
-  font-weight: 900;
-  line-height: 1.35;
+  font-weight: 700;
+  line-height: 1.4;
   word-break: auto-phrase;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .laneMeta {
+  overflow: hidden;
   margin-top: 2px;
   font-size: 12px;
   color: var(--sub);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .need {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   margin-top: auto;
-  padding-top: 8px;
+  padding-top: 10px;
 }
 .need b {
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 900;
   line-height: 1;
-}
-.need span {
-  font-size: 12px;
-  color: var(--sub);
   white-space: nowrap;
 }
-.laneShort .need b,
-.laneShort .need span {
-  color: var(--shu-text);
+.need b small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sub);
 }
-.laneShort .need span {
-  font-weight: 700;
+.laneShort .need b {
+  color: var(--short);
 }
 .detail {
   margin-left: auto;
-  padding: 2px 0;
+  padding: 4px 8px;
   border: 0;
+  border-radius: 6px;
   background: none;
-  font-size: 12px;
   color: var(--sub);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
 .detail:hover {
+  background: var(--well);
   color: var(--ink);
 }
 .slots {
@@ -407,42 +469,45 @@
   flex-direction: column;
   gap: 6px;
   flex: 1;
-  padding: 10px;
-  border: 1px dashed transparent;
+  padding: 0 10px 12px;
+  border-radius: 0 0 var(--radius) var(--radius);
+  outline: 2px dashed transparent;
+  outline-offset: -4px;
 }
 .offMsg {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 20px 12px;
+  padding: 8px 12px 20px;
   color: var(--sub);
   font-size: 13px;
   text-align: center;
 }
 
-/* ---------- 駒 ---------- */
+/* ---------- 駒(枠線なし。淡い地の上に、顔・名前・役割) ---------- */
 .tok {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
   min-height: 44px;
-  padding: 6px 10px;
-  background: #fff;
-  border: 1px solid var(--line);
+  padding: 6px 10px 6px 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--well);
   text-align: left;
+  transition: background 0.15s, box-shadow 0.15s;
 }
 button.tok {
   cursor: grab;
 }
 button.tok:hover {
-  border-color: var(--ink);
+  background: var(--primary-soft);
 }
 .tok[aria-pressed="true"] {
-  outline: 2px solid var(--ink);
-  outline-offset: 1px;
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 2px var(--primary);
 }
 .face {
   flex: none;
@@ -451,32 +516,48 @@ button.tok:hover {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--ink);
-  color: #fff;
+  background: #dfe5ee;
+  color: var(--ink);
   font-size: 12px;
   font-weight: 700;
 }
+/* 職長は顔を濃くして見分ける(役割名の文字でも分かる) */
 .tokLead .face {
-  background: var(--shu-text);
+  background: var(--ink);
+  color: #fff;
+}
+.tokMain {
+  flex: 1;
+  min-width: 0;
 }
 .tokName {
   display: block;
   font-size: 14px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.3;
+}
+.tokNote {
+  display: block;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--dup);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tokRole {
-  display: block;
-  font-size: 11px;
+  flex: none;
+  font-size: 12px;
   color: var(--sub);
 }
 .tokDup {
-  border-color: var(--ochre);
-  background: #fff8ec;
+  background: var(--dup-soft);
 }
-.tokDup .tokRole {
-  color: var(--ochre-text);
-  font-weight: 700;
+button.tokDup:hover {
+  background: #ffeac2;
+}
+.tokDup .face {
+  background: #f6d48c;
+  color: #5c3700;
 }
 
 /* ---------- 空き枠 ---------- */
@@ -486,41 +567,47 @@ button.tok:hover {
   justify-content: center;
   min-height: 44px;
   padding: 4px 8px;
-  border: 1.5px dashed var(--shu);
-  background: repeating-linear-gradient(-45deg, #fff 0 8px, #fff4f0 8px 16px);
-  color: var(--shu-text);
+  border: 1.5px dashed var(--short-line);
+  border-radius: var(--radius-s);
+  background: #fff8f8;
+  color: var(--short);
   font-size: 13px;
   font-weight: 700;
   text-align: center;
+  transition: background 0.15s;
 }
 button.slot {
   cursor: pointer;
 }
 button.slot:hover {
-  background: #ffe8e0;
+  background: var(--short-soft);
 }
 .slotReady {
-  background: repeating-linear-gradient(-45deg, #fff 0 8px, #ffd9cc 8px 16px);
-  animation: pulse 1.2s ease-in-out infinite;
+  border-style: solid;
+  background: var(--short-soft);
+  animation: pulse 1.4s ease-in-out infinite;
 }
-/* 定員に達している現場へ、定員を超えて置く(選択中だけ出る) */
+/* 定員に達している現場へ、定員を超えて置く(選択中だけ出る。目立たせない) */
 .slotExtra {
-  border-color: var(--sub);
-  background: #fff;
+  min-height: 36px;
+  border: 1px dashed var(--faint);
+  background: transparent;
   color: var(--sub);
+  font-size: 12px;
   font-weight: 500;
 }
 button.slotExtra:hover {
-  background: #f1f3ef;
-  color: var(--ink);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-dark);
 }
 @keyframes pulse {
   50% {
-    box-shadow: 0 0 0 3px rgba(217, 65, 30, 0.25);
+    box-shadow: 0 0 0 4px rgba(229, 72, 77, 0.18);
   }
 }
 
-/* ---------- 重複の線(配管) ---------- */
+/* ---------- 重複の線 ---------- */
 .pipes {
   position: absolute;
   inset: 0;
@@ -532,54 +619,46 @@ button.slotExtra:hover {
 }
 .pipes path {
   fill: none;
-  stroke: var(--ochre);
-  stroke-width: 3;
+  stroke: var(--dup-line);
+  stroke-width: 2;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .pipeJoint {
-  fill: #fff;
-  stroke: var(--ochre);
-  stroke-width: 2.5;
-}
-.pipeLabelBox {
-  fill: #fff8ec;
-  stroke: var(--ochre);
-  stroke-width: 1;
-}
-.pipeLabel {
-  fill: var(--ochre-text);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-/* 選択中は画面下に案内バーが出るので、盤面の最下段が隠れないよう余白を足す */
-.picking {
-  padding-bottom: 72px;
+  fill: var(--dup-line);
 }
 .hint {
-  padding: 0 20px 20px;
+  padding: 0 4px;
   font-size: 12px;
   color: var(--sub);
 }
+/* 選択中は画面下に案内が浮くので、盤面の最下段が隠れないよう余白を足す */
+.picking {
+  padding-bottom: 88px;
+}
 
-/* ---------- 選択中の案内(画面下)---------- */
+/* ---------- 選択中の案内(画面下に浮かせる) ---------- */
 .pickbar {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   z-index: 80;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  padding: 14px max(16px, env(safe-area-inset-left, 0px)) calc(14px + env(safe-area-inset-bottom, 0px));
+  gap: 8px 20px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 12px 12px 12px 20px;
+  border-radius: 14px;
   background: var(--ink);
+  box-shadow: 0 12px 32px rgba(15, 27, 45, 0.28);
   color: #fff;
   font-size: 15px;
+  transform: translateX(-50%);
 }
 .pickbar b {
-  color: #ffcfbf;
+  color: #ffd9a8;
 }
 .pickActs {
   display: flex;
@@ -587,28 +666,32 @@ button.slotExtra:hover {
   margin-left: auto;
 }
 .pickbar button {
-  min-height: 36px;
-  padding: 4px 12px;
-  border: 1px solid #fff;
-  background: transparent;
+  min-height: 40px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: rgba(255, 255, 255, 0.14);
   color: #fff;
   font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
+  transition: background 0.15s;
 }
 .pickbar button:hover {
-  background: #fff;
-  color: var(--ink);
+  background: rgba(255, 255, 255, 0.26);
 }
 
 /* ---------- 通知 ---------- */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 84px;
+  bottom: 96px;
   z-index: 90;
   max-width: calc(100% - 32px);
   padding: 12px 18px;
+  border-radius: 10px;
   background: var(--ink);
+  box-shadow: 0 8px 24px rgba(15, 27, 45, 0.24);
   color: #fff;
   font-size: 14px;
   transform: translateX(-50%);
@@ -627,31 +710,33 @@ button.slotExtra:hover {
   margin: auto;
   padding: 0; /* 余白は .coachBody に持たせる(dialog 自身を押した = 背景を押した、と判定するため) */
   border: 0;
+  border-radius: 16px;
   background: #fff;
-  color: #16202e;
+  box-shadow: 0 24px 64px rgba(15, 27, 45, 0.3);
+  color: #0f1b2d;
   font-size: 14px;
   line-height: 1.55;
 }
 .coachBody {
-  padding: 24px;
+  padding: 28px;
 }
 .coach::backdrop {
-  background: rgba(15, 20, 28, 0.55);
+  background: rgba(15, 27, 45, 0.5);
 }
 .coach h2 {
   margin-bottom: 4px;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 900;
 }
 .coachLead {
-  margin-bottom: 14px;
-  font-size: 13px;
-  color: #5d6675;
+  margin-bottom: 20px;
+  font-size: 14px;
+  color: #5b677a;
 }
 .coachSteps {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -659,8 +744,8 @@ button.slotExtra:hover {
 }
 .coachSteps li {
   display: grid;
-  grid-template-columns: 34px 1fr;
-  gap: 12px;
+  grid-template-columns: 32px 1fr;
+  gap: 14px;
   align-items: start;
   counter-increment: step;
 }
@@ -668,11 +753,11 @@ button.slotExtra:hover {
   content: counter(step);
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: #16202e;
-  color: #fff;
+  background: #eaf0fe;
+  color: #1b46ac;
   font-weight: 900;
 }
 .coachSteps b {
@@ -681,71 +766,90 @@ button.slotExtra:hover {
 }
 .coachSteps p {
   font-size: 13px;
-  color: #444;
+  color: #5b677a;
 }
 .demo {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 8px;
   font-size: 12px;
+  color: #5b677a;
 }
 .demoTok {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid #dfe3dd;
+  padding: 5px 10px 5px 6px;
+  border-radius: 8px;
+  background: #f3f5f9;
+  color: #0f1b2d;
   font-weight: 700;
 }
 .demoTok i {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: #16202e;
-  color: #fff;
+  background: #dfe5ee;
   font-size: 10px;
   font-style: normal;
 }
+.demoBtn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #2459d6;
+  color: #fff;
+  font-weight: 700;
+}
 .demoSlot {
-  padding: 4px 10px;
-  border: 1.5px dashed #d9411e;
-  background: repeating-linear-gradient(-45deg, #fff 0 6px, #fff4f0 6px 12px);
-  color: #b8320f;
+  padding: 5px 12px;
+  border: 1.5px dashed #e5484d;
+  border-radius: 8px;
+  background: #fff8f8;
+  color: #c62828;
   font-weight: 700;
 }
 .demoLine {
-  width: 44px;
-  border-top: 3px solid #b7791f;
+  width: 40px;
+  border-top: 2px solid #d9952b;
 }
 .coachGo {
   width: 100%;
   min-height: 48px;
-  margin-top: 18px;
+  margin-top: 24px;
   border: 0;
-  background: #16202e;
+  border-radius: 10px;
+  background: #2459d6;
   color: #fff;
   font-size: 15px;
   font-weight: 900;
   cursor: pointer;
 }
+.coachGo:hover {
+  background: #1b46ac;
+}
 
 /* ---------- スマホ・タブレット幅 ---------- */
 @media (max-width: 900px) {
-  .bar {
-    padding: 12px 14px;
+  .title {
+    font-size: 22px;
   }
-  .days {
-    padding: 10px 14px 0;
+  /* 見出しと「使い方」を 1 行に、説明文はその下に全幅で */
+  .bar {
+    justify-content: space-between;
+  }
+  .brief {
+    order: 3;
+    flex-basis: 100%;
   }
   .todoWrap {
-    padding: 12px 14px 14px;
+    padding: 16px;
   }
   .todoItem {
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: 32px minmax(0, 1fr);
   }
   .todoActs {
     grid-column: 1 / -1;
@@ -753,15 +857,9 @@ button.slotExtra:hover {
   }
   .act {
     flex: 1 1 auto;
-    white-space: normal;
   }
   .stage {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .tray {
-    padding: 12px 14px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
   }
   .trayDrop {
     flex-direction: row;
@@ -770,9 +868,6 @@ button.slotExtra:hover {
   .trayDrop .tok {
     width: auto;
     flex: 1 1 calc(50% - 6px);
-  }
-  .boardScroll {
-    padding: 12px 14px 20px;
   }
   .lanesWrap {
     min-width: 0;
@@ -787,16 +882,20 @@ button.slotExtra:hover {
   }
   /* 指で押す対象は 44px 以上(DESIGN.md §2-4) */
   .help,
-  .pickbar button {
+  .pickbar button,
+  .slotExtra {
     min-height: 44px;
   }
   .detail {
     min-height: 44px;
-    padding: 0 4px;
   }
   /* 縦並びでは重複の線が駒の右外を通るため、その分の余白を空ける */
   .slots {
-    padding-right: 34px;
+    padding-right: 30px;
+  }
+  .pickbar {
+    width: calc(100% - 24px);
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -804,6 +903,7 @@ button.slotExtra:hover {
   .slotReady {
     animation: none;
   }
+  .root *,
   .toast {
     transition: none;
   }

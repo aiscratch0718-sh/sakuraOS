@@ -49,7 +49,7 @@ export function HowToDialog({
             <b>上の「やること」を上から押す</b>
             <p>「○○を入れる」などのボタンを押すだけで、足りない現場が埋まります。いちばん簡単な使い方です。</p>
             <div className={styles.demo} aria-hidden>
-              <span className={styles.demoTok}>＋ 清水 亮を入れる</span>
+              <span className={styles.demoBtn}>＋ 清水 亮を入れる</span>
             </div>
           </div>
         </li>
@@ -57,7 +57,7 @@ export function HowToDialog({
           <div>
             <b>自分で動かすとき:人を押して → 空き枠を押す</b>
             <p>
-              人(駒)を押すと選択中になり、赤い斜線の枠が点滅します。そこを押せば配置完了です。パソコンならドラッグでも動かせます。
+              人(駒)を押すと選択中になり、赤い枠が点滅します。そこを押せば配置完了です。パソコンならドラッグでも動かせます。
             </p>
             <div className={styles.demo} aria-hidden>
               <span className={styles.demoTok}>

@@ -5,13 +5,11 @@ import styles from "./board.module.css";
 
 export type PipeConflict = {
   memberId: string;
-  /** 線の上に出す文字(例:「鈴木 重複」) */
-  label: string;
   /** 重複している予定 ID(列の並び順) */
   entryIds: string[];
 };
 
-type Pipe = { key: string; d: string; jx: number; jy: number; label: string | null; lx: number; ly: number };
+type Pipe = { key: string; d: string; ax: number; ay: number; bx: number; by: number };
 
 /** 駒の DOM を引くキー */
 export function tokenKey(entryId: string, memberId: string): string {
@@ -19,7 +17,7 @@ export function tokenKey(entryId: string, memberId: string): string {
 }
 
 /**
- * 同じ人が 2 現場に入っているとき、2 つの駒を配管のような線で結ぶ(装飾。意味は駒の「⚠ ○○と重複」の文字で伝える)。
+ * 同じ人が 2 現場に入っているとき、2 つの駒を線で結ぶ(装飾。意味は駒の「重複」の札と「○○にも配置」の文字で伝える)。
  * 駒の位置を実測して描くため、列の並び替え・幅の変化・書体の読み込み完了のたびに測り直す。
  */
 export function ConflictPipes({
@@ -47,8 +45,7 @@ export function ConflictPipes({
         .map((id) => tokenEls.current.get(tokenKey(id, c.memberId))?.getBoundingClientRect())
         .filter((r): r is DOMRect => !!r);
       for (let k = 0; k < rects.length - 1; k++) {
-        const pipe = route(rects[k]!, rects[k + 1]!, box);
-        next.push({ ...pipe, key: `${c.memberId}|${k}`, label: pipe.showLabel ? c.label : null });
+        next.push({ ...route(rects[k]!, rects[k + 1]!, box), key: `${c.memberId}|${k}` });
       }
     }
     setPipes((prev) => (samePipes(prev, next) ? prev : next));
@@ -68,23 +65,13 @@ export function ConflictPipes({
   if (pipes.length === 0) return null;
   return (
     <svg className={styles.pipes} aria-hidden>
-      {pipes.map((p) => {
-        const width = p.label ? p.label.length * 12 + 14 : 0;
-        return (
-          <g key={p.key}>
-            <path d={p.d} />
-            <circle className={styles.pipeJoint} cx={p.jx} cy={p.jy} r={4} />
-            {p.label && (
-              <>
-                <rect className={styles.pipeLabelBox} x={p.lx - width / 2} y={p.ly - 11} width={width} height={22} rx={2} />
-                <text className={styles.pipeLabel} x={p.lx} y={p.ly + 4} textAnchor="middle">
-                  {p.label}
-                </text>
-              </>
-            )}
-          </g>
-        );
-      })}
+      {pipes.map((p) => (
+        <g key={p.key}>
+          <path d={p.d} />
+          <circle className={styles.pipeJoint} cx={p.ax} cy={p.ay} r={3.5} />
+          <circle className={styles.pipeJoint} cx={p.bx} cy={p.by} r={3.5} />
+        </g>
+      ))}
     </svg>
   );
 }
@@ -95,7 +82,7 @@ function route(a: DOMRect, b: DOMRect, box: DOMRect) {
   const oy = -box.top;
   const R = 8;
 
-  // 縦並び(スマホ幅): 駒の右外を回す。文字を置く幅が無いので線だけにする
+  // 縦並び(スマホ幅): 駒の右外を回す
   if (Math.abs(a.left - b.left) < 10) {
     const [top, bottom] = a.top <= b.top ? [a, b] : [b, a];
     const x1 = top.right + ox;
@@ -104,11 +91,10 @@ function route(a: DOMRect, b: DOMRect, box: DOMRect) {
     const x = x1 + 14;
     return {
       d: `M${x1} ${y1} H${x - R} Q${x} ${y1} ${x} ${y1 + R} V${y2 - R} Q${x} ${y2} ${x - R} ${y2} H${x1}`,
-      jx: x1,
-      jy: y1,
-      lx: x,
-      ly: (y1 + y2) / 2,
-      showLabel: false,
+      ax: x1,
+      ay: y1,
+      bx: x1,
+      by: y2,
     };
   }
 
@@ -124,9 +110,9 @@ function route(a: DOMRect, b: DOMRect, box: DOMRect) {
     Math.abs(y2 - y1) < 2 * R
       ? `M${x1} ${y1} L${x2} ${y2}`
       : `M${x1} ${y1} H${mx - R} Q${mx} ${y1} ${mx} ${y1 + dy} V${y2 - dy} Q${mx} ${y2} ${mx + R} ${y2} H${x2}`;
-  return { d, jx: x1, jy: y1, lx: mx, ly: (y1 + y2) / 2, showLabel: true };
+  return { d, ax: x1, ay: y1, bx: x2, by: y2 };
 }
 
 function samePipes(a: Pipe[], b: Pipe[]): boolean {
-  return a.length === b.length && a.every((p, i) => p.key === b[i]!.key && p.d === b[i]!.d && p.label === b[i]!.label);
+  return a.length === b.length && a.every((p, i) => p.key === b[i]!.key && p.d === b[i]!.d);
 }

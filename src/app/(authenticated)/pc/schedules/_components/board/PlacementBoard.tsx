@@ -200,7 +200,6 @@ export function PlacementBoard({
         ? [
             {
               memberId: t.member.id,
-              label: `${familyName(t.member.name)} 重複`,
               entryIds: t.places
                 .map((p) => p.entry.id)
                 .sort((a, b) => (laneOrder.get(a) ?? 0) - (laneOrder.get(b) ?? 0)),
@@ -230,10 +229,15 @@ export function PlacementBoard({
         <span className={styles.face} aria-hidden>
           {name.charAt(0)}
         </span>
-        <span>
+        <span className={styles.tokMain}>
           <span className={styles.tokName}>{name}</span>
-          <span className={styles.tokRole}>{isDup ? `⚠ ${others.join("・")}と重複` : member?.role ?? ""}</span>
+          {isDup && <span className={styles.tokNote}>{others.join("・")}にも配置</span>}
         </span>
+        {isDup ? (
+          <span className={`${styles.badge} ${styles.badgeDup}`}>重複</span>
+        ) : (
+          <span className={styles.tokRole}>{member?.role ?? ""}</span>
+        )}
       </>
     );
     const setRef = fromEntryId
@@ -285,8 +289,7 @@ export function PlacementBoard({
       return (
         <section key={site.id} className={`${styles.lane} ${styles.laneOff}`} aria-label={site.name}>
           <div className={styles.laneHead}>
-            <h3>{site.name}</h3>
-            {address && <div className={styles.laneMeta}>{address}</div>}
+            <h3 title={address || undefined}>{site.name}</h3>
           </div>
           <div className={styles.offMsg}>
             <span>{entry ? `休工${entry.title && entry.title !== "休工" ? `(${entry.title})` : ""}` : "この日の予定はありません"}</span>
@@ -316,16 +319,23 @@ export function PlacementBoard({
     return (
       <section key={site.id} className={laneClass} aria-label={site.name}>
         <div className={styles.laneHead}>
-          <h3>{site.name}</h3>
-          <div className={`${styles.laneMeta} ${styles.num}`}>{[address, entry.title, time].filter(Boolean).join("・")}</div>
+          <h3 title={address || undefined}>{site.name}</h3>
+          <div className={`${styles.laneMeta} ${styles.num}`}>{[entry.title, time].filter(Boolean).join(" ・ ")}</div>
           <div className={styles.need}>
             <b className={styles.num}>
-              {entry.memberIds.length}/{entry.requiredCount}
+              {entry.memberIds.length}
+              <small>/{entry.requiredCount}名</small>
             </b>
-            <span>{lane.open > 0 ? `あと${lane.open}名` : lane.state === "conflict" ? "重複あり" : "そろっています"}</span>
+            {lane.open > 0 ? (
+              <span className={`${styles.badge} ${styles.badgeShort}`}>あと{lane.open}名</span>
+            ) : lane.state === "conflict" ? (
+              <span className={`${styles.badge} ${styles.badgeDup}`}>重複あり</span>
+            ) : (
+              <span className={`${styles.badge} ${styles.badgeOk}`}>そろっています</span>
+            )}
             <button type="button" className={styles.detail} onClick={() => onOpenEntry(entry.id)}>
-              {canEdit ? "人数・詳細" : "詳細"}
-              <span className="sr-only">({site.name})</span>
+              詳細
+              <span className="sr-only">({site.name}{canEdit ? "。必要人数の変更・予定の削除" : ""})</span>
             </button>
           </div>
         </div>
@@ -346,7 +356,7 @@ export function PlacementBoard({
                   else placeInto(picked.memberId, picked.fromEntryId, entry.id);
                 }}
               >
-                {picked && !pickedHere ? `${familyName(nameOf(picked.memberId))}さんをここに置く` : "空き:ここに置く"}
+                {picked && !pickedHere ? `${familyName(nameOf(picked.memberId))}さんをここに置く` : "＋ 空き"}
               </button>
             ) : (
               <div key={`open-${i}`} className={styles.slot}>
@@ -407,7 +417,6 @@ export function PlacementBoard({
       <div className={styles.days} role="group" aria-label="日付">
         {daySummaries.map((s) => {
           const dow = new Date(`${s.date}T00:00:00`).getDay();
-          const flags = [s.missing > 0 ? `不足${s.missing}` : "", s.duplicates > 0 ? `重複${s.duplicates}` : ""].filter(Boolean);
           return (
             <button
               key={s.date}
@@ -419,17 +428,20 @@ export function PlacementBoard({
                 setPicked(null);
               }}
             >
-              <span className={`${styles.dayDate} ${styles.num}`}>
-                {fmtMd(s.date)}
-                <small> {WEEKDAY[dow]}</small>
+              <span className={styles.dayWeek}>
+                {WEEKDAY[dow]}
                 {s.date === today && <span className={styles.dayToday}>今日</span>}
               </span>
+              <span className={`${styles.dayDate} ${styles.num}`}>{fmtMd(s.date)}</span>
               <span className={`${styles.daySub} ${styles.num}`}>
                 {s.required > 0 ? `${s.assigned}/${s.required}名` : "予定なし"}
               </span>
-              <span className={styles.dayFlag}>{flags.join("・")}</span>
-              <span className={styles.gauge} aria-hidden>
-                <span style={{ width: `${s.required > 0 ? Math.min(100, (s.assigned / s.required) * 100) : 0}%` }} />
+              <span className={styles.dayFlags}>
+                {s.missing > 0 && <span className={`${styles.badge} ${styles.badgeShort}`}>不足{s.missing}</span>}
+                {s.duplicates > 0 && <span className={`${styles.badge} ${styles.badgeDup}`}>重複{s.duplicates}</span>}
+                {s.required > 0 && s.missing === 0 && s.duplicates === 0 && (
+                  <span className={`${styles.badge} ${styles.badgeOk}`}>OK</span>
+                )}
               </span>
             </button>
           );
@@ -454,7 +466,6 @@ export function PlacementBoard({
                 key={item.kind === "shortage" ? `s-${item.entry.id}` : `d-${item.member.id}`}
                 no={i + 1}
                 item={item}
-                dayLabel={dayLabel}
                 canEdit={canEdit}
                 onAssign={(entryId, memberId) => placeInto(memberId, null, entryId)}
                 onKeep={keepOnly}
@@ -469,7 +480,7 @@ export function PlacementBoard({
           <h3 className={styles.num}>待機中 {idle.length}名</h3>
           <p>
             {canEdit
-              ? "自分で動かすとき:人を押して選び、赤い斜線の枠を押す(パソコンはドラッグでも可)"
+              ? "自分で動かすとき:人を押して選び、赤い点線の枠を押す(パソコンはドラッグでも可)"
               : "この日、どの現場にも入っていない人です(閲覧のみ)"}
           </p>
           {canEdit && picked?.fromEntryId && (
@@ -508,7 +519,7 @@ export function PlacementBoard({
       {canEdit && picked && (
         <div className={styles.pickbar} role="status">
           <span>
-            <b>{nameOf(picked.memberId)}さん</b>を選択中 → 赤い斜線の枠を押すと配置します
+            <b>{nameOf(picked.memberId)}さん</b>を選択中 → 赤い枠を押すと配置します
           </span>
           <span className={styles.pickActs}>
             {picked.fromEntryId && (
@@ -544,14 +555,12 @@ export function PlacementBoard({
 function TodoRow({
   no,
   item,
-  dayLabel,
   canEdit,
   onAssign,
   onKeep,
 }: {
   no: number;
   item: TodoItem;
-  dayLabel: string;
   canEdit: boolean;
   onAssign: (entryId: string, memberId: string) => void;
   onKeep: (memberId: string, keepEntryId: string, removeEntryIds: string[]) => void;
@@ -564,7 +573,7 @@ function TodoRow({
         </span>
         <div className={styles.todoText}>
           <b>
-            {dayLabel} {item.site.name}にあと{item.missing}名
+            {item.site.name}に あと{item.missing}名
           </b>
           {canEdit && <span>空いている人のボタンを押すと、そのまま配置します</span>}
         </div>
@@ -573,8 +582,13 @@ function TodoRow({
             {item.candidates.length === 0 ? (
               <span className={styles.todoNone}>この日に空いている人がいません</span>
             ) : (
-              item.candidates.map((m) => (
-                <button key={m.id} type="button" className={styles.act} onClick={() => onAssign(item.entry.id, m.id)}>
+              item.candidates.map((m, i) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`${styles.act} ${i === 0 ? styles.actPrimary : ""}`}
+                  onClick={() => onAssign(item.entry.id, m.id)}
+                >
                   ＋ {m.name}を入れる
                 </button>
               ))
@@ -591,7 +605,7 @@ function TodoRow({
       </span>
       <div className={styles.todoText}>
         <b>
-          {dayLabel} {item.member.name}が{item.places.length}つの現場に入っています
+          {item.member.name}さんが {item.places.length}つの現場に入っています
         </b>
         {canEdit && <span>残す現場を押すと、ほかの現場から外します</span>}
       </div>
