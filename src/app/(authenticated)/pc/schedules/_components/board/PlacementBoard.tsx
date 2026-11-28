@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Murecho } from "next/font/google";
+import { scheduleFont } from "../../_lib/schedule-font";
 import type { Member, ScheduleEntry, Site } from "@/features/schedules/types";
 import {
   buildLanes,
@@ -16,15 +16,6 @@ import {
 import { ConflictPipes, tokenKey, type PipeConflict } from "./ConflictPipes";
 import { HowToDialog } from "./HowToDialog";
 import styles from "./board.module.css";
-
-// 配置盤の書体(DESIGN.md §9 案A)。この画面だけで使うため、ここで読み込む
-const murecho = Murecho({
-  subsets: ["latin"],
-  weight: ["400", "500", "700", "900"],
-  display: "swap",
-  preload: false,
-  fallback: ["Hiragino Sans", "Yu Gothic UI", "sans-serif"],
-});
 
 const WEEKDAY = ["日", "月", "火", "水", "木", "金", "土"];
 const HOWTO_SEEN_KEY = "sakura-os:schedule-board-howto:v1";
@@ -382,7 +373,7 @@ export function PlacementBoard({
   const dayLabel = fmtDay(day);
   return (
     <section
-      className={`${styles.root} ${murecho.className} ${canEdit && picked ? styles.picking : ""}`}
+      className={`${styles.root} ${scheduleFont.className} ${canEdit && picked ? styles.picking : ""}`}
       aria-labelledby="board-title"
     >
       <div className={styles.bar}>
@@ -541,7 +532,7 @@ export function PlacementBoard({
       <HowToDialog
         open={howTo.open}
         firstTime={howTo.firstTime}
-        fontClassName={murecho.className}
+        fontClassName={scheduleFont.className}
         onClose={() => setHowTo((prev) => ({ ...prev, open: false }))}
       />
     </section>
