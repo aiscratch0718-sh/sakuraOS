@@ -11,9 +11,11 @@
 - **進行中フェーズ**: 🎯 **クラフトバンク機能の踏襲(ブランチ `feature/craftbank-parity`、未 push)**
 - **完了タスク**: 58 / 約 138
 - **最終更新**: 2026-11-28
-- **最終セッション ID**: **S31(手配表の保存対応:migration 0014 + Server Actions。本番未適用)**
+- **最終セッション ID**: **S32(デザイン基準 DESIGN.md 作成 + 手配表の初期3案)**
+- **デザインの固定基準**: リポジトリ直下 `DESIGN.md`(全ページが従う。旧 design-system-tokens.md は不採用)
+- **⏸ 畠中様の選択待ち**: 手配表の3案 `design/proposals/2026-11-28_schedule-3options.html`(A/B/C)。選ばれるまで src/ の作り直しはしない
 - **踏襲状況の一覧**: `docs/rebuild/CRAFTBANK-PARITY.md`
-- **⚠ 本番未適用**: `supabase/migrations/0014_schedules.sql` は未適用。適用するまで本番の手配表は見本データ表示(保存なし)のまま
+- **0014_schedules**: 2026-11-28 に本番 Supabase へ適用済み(コーディネーター側の Supabase 連携で実施)。画面コードはブランチ `feature/craftbank-parity` のみ(push は畠中様が実行予定)
 - **次セッションでやること**:
   1. 畠中様の承認後、0014 を本番に適用(手順は SESSION-LOG S31「本番適用の手順」)→ 実データで保存動作を確認
   2. 次のクラフトバンク機能(日報の項目拡張 / 案件の出来高・人工予実)

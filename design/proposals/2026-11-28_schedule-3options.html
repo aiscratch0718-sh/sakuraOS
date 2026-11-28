@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手配表 デザイン3案(2026-11-28)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=IBM+Plex+Sans+JP:wght@400;500;600&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* =========================================================
+   共通(案を切り替える外枠。どの案のデザインにも属さない)
+   ========================================================= */
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:system-ui,sans-serif;background:#e9e9ec;color:#222}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.switcher{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid #d9d9de;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.switcher .tabs{display:flex;gap:4px}
+.switcher .tab{padding:6px 12px;border:1px solid #c9c9cf;border-radius:4px;font-size:13px;font-weight:600}
+.switcher .tab[aria-selected=true]{background:#222;color:#fff;border-color:#222}
+.switcher .note{font-size:12px;line-height:1.5;color:#444;flex:1;min-width:260px}
+.switcher .note b{color:#111}
+.option:not(.active){display:none}
+:focus-visible{outline:2px solid #1d5bd8;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.num{font-variant-numeric:tabular-nums}
+h1,h2,h3,b,th{word-break:auto-phrase}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* =========================================================
+   案A:参照画像の方向を磨く(SmartHR × Stripe)
+   ========================================================= */
+.A{--navy:#12233d;--navy2:#1b3152;--pri:#1d5bd8;--bg:#f4f6f9;--line:#e3e8ef;--ink:#1f2933;--sub:#5b6776;--red:#c62f2f;--redbg:#fdeeee;--amb:#a15c00;--ambbg:#fff4e0;
+  font-family:"BIZ UDPGothic",sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:216px 1fr;min-height:calc(100vh - 54px);font-size:13px;line-height:1.6}
+.A .side{background:var(--navy);color:#cfd8e6;padding:16px 10px;display:flex;flex-direction:column;gap:2px}
+.A .brand{display:flex;align-items:center;gap:8px;color:#fff;padding:4px 8px 16px;font-weight:700;font-size:15px;line-height:1.3}
+.A .brand small{display:block;font-weight:400;font-size:11px;color:#9fb0c8}
+.A .logo{width:30px;height:30px;border-radius:6px;background:#fff;color:var(--navy);display:grid;place-items:center;font-weight:700}
+.A .nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;color:inherit;text-decoration:none;font-size:13px}
+.A .nav a:hover{background:var(--navy2);color:#fff}
+.A .nav a[aria-current]{background:var(--pri);color:#fff;font-weight:700}
+.A .nav svg{width:16px;height:16px;flex:none}
+.A .badge{margin-left:auto;background:#d63c3c;color:#fff;border-radius:9px;font-size:11px;padding:0 6px}
+.A .main{padding:16px 20px;min-width:0}
+.A .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.A .head h1{font-size:20px;font-weight:700}
+.A .head p{color:var(--sub);font-size:12px}
+.A .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.A .box{background:#fff;border:1px solid var(--line);border-radius:6px}
+.A .week{display:flex;align-items:center;gap:4px;padding:4px 6px;font-weight:700}
+.A .week button{width:28px;height:28px;border-radius:4px}
+.A .week button:hover{background:#eef2f8}
+.A .sel{padding:4px 10px;min-width:120px;font-size:12px}
+.A .sel span{display:block;font-size:10px;color:var(--sub)}
+.A .seg{display:flex;margin-left:auto;padding:2px}
+.A .seg button{padding:6px 12px;border-radius:4px;font-size:12px}
+.A .seg button[aria-pressed=true]{background:var(--pri);color:#fff;font-weight:700}
+.A .wrap{display:grid;grid-template-columns:minmax(0,1fr) 248px;gap:12px;align-items:start}
+.A .tablebox{overflow-x:auto}
+.A table{border-collapse:collapse;width:100%;min-width:840px;table-layout:fixed}
+.A th,.A td{border-bottom:1px solid var(--line);vertical-align:top}
+.A thead th{background:#f8fafc;font-size:12px;padding:8px 4px;text-align:center;border-left:1px solid var(--line)}
+.A thead th:first-child{text-align:left;padding-left:12px;border-left:0;width:172px}
+.A thead th.today{background:#eaf1fd;color:var(--pri)}
+.A thead th.sat{color:#2459c4}.A thead th.sun{color:#c0392b}
+.A .tot td{font-size:12px;text-align:center;padding:4px;border-left:1px solid var(--line);color:var(--sub)}
+.A .tot td:first-child{text-align:left;padding-left:12px;border-left:0}
+.A .tot .short{color:var(--red);font-weight:700}
+.A tbody th{text-align:left;padding:10px 12px;font-weight:400}
+.A .site{display:flex;gap:8px}
+.A .dot{width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+.A .site b{display:block;font-size:13px;line-height:1.4}
+.A .site small{display:block;color:var(--sub);font-size:11px}
+.A td.c{padding:4px;border-left:1px solid var(--line)}
+.A td.c.today{background:#f5f9ff}
+.A .card{display:block;width:100%;text-align:left;border:1px solid;border-left-width:3px;border-radius:4px;padding:5px 6px;min-height:66px}
+.A .card:hover{filter:brightness(.97)}
+.A .card .t{font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.A .card .h{font-size:11px;color:var(--sub);white-space:nowrap;letter-spacing:-.02em}
+.A .card .f{display:flex;justify-content:space-between;align-items:center;margin-top:2px;font-size:11px;white-space:nowrap}
+.A .k-work{background:#f1f9f4;border-color:#d5ebde;border-left-color:#2e8b57}.A .k-proc{background:#f1f5fd;border-color:#d6e2f6;border-left-color:#1d5bd8}
+.A .k-insp{background:#fff8eb;border-color:#f1e0bb;border-left-color:#c98a00}.A .k-meet{background:#f4f4f7;border-color:#e0e0e8;border-left-color:#6b7280}
+.A .k-move{background:#f3f6f9;border-color:#dde4ec;border-left-color:#475569}.A .k-off{background:#f3f4f6;border-color:#e5e7eb;color:var(--sub);text-align:center}
+.A .card.short{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.A .pill{border-radius:10px;padding:0 6px;background:#fff;border:1px solid var(--line)}
+.A .card.short .pill{background:var(--red);color:#fff;border-color:var(--red)}
+.A .warn{color:var(--amb);font-weight:700}
+.A .empty{color:#b6bec9;text-align:center;padding-top:22px}
+.A .legend{display:flex;flex-wrap:wrap;gap:12px;padding:8px 12px;font-size:11px;color:var(--sub);border-top:1px solid var(--line)}
+.A .legend i{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid;border-left-width:3px;vertical-align:-2px;margin-right:4px}
+.A .panel{padding:12px 14px}
+.A .panel+.panel{margin-top:12px}
+.A .panel h2{font-size:14px;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.A .stats{display:flex;border:1px solid var(--line);border-radius:6px;margin-bottom:10px}
+.A .stats div{flex:1;text-align:center;padding:6px 0;font-size:11px;color:var(--sub)}
+.A .stats div+div{border-left:1px solid var(--line)}
+.A .stats b{display:block;font-size:20px;color:var(--ink)}
+.A .stats .bad b{color:var(--red)}
+.A .list li .num{white-space:nowrap}
+.A .list li{list-style:none;display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:12px}
+.A .list li small{display:block;color:var(--sub);font-size:11px}
+.A .issues{border-color:#f1c9c9}
+.A .count{margin-left:auto;background:var(--red);color:#fff;border-radius:10px;font-size:11px;padding:0 7px}
+.A .iss{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin-top:8px}
+.A .iss h3{font-size:12px;display:flex;justify-content:space-between}
+.A .iss.r h3{color:var(--red)}.A .iss.a h3{color:var(--amb)}
+.A .iss p{font-size:11px;color:var(--sub);margin-top:4px}
+.A .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.A .btns button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px;font-size:12px}
+.A .btns button.p{grid-column:1/-1;background:var(--pri);color:#fff;border-color:var(--pri);font-weight:700}
+@media (max-width:900px){
+  .A{grid-template-columns:minmax(0,1fr)}
+  .A .wrap>*{min-width:0}
+  .A .side{flex-direction:row;align-items:center;padding:8px 12px;overflow-x:auto}
+  .A .brand{padding:0 8px 0 0}.A .brand>span:last-child{display:none}
+  .A .nav{display:flex;gap:2px}.A .nav a{white-space:nowrap;padding:8px}
+  .A .nav a span.lbl{display:none}.A .nav a[aria-current] span.lbl{display:inline}
+  .A .badge{display:none}
+  .A .main{padding:12px}
+  .A .wrap{grid-template-columns:1fr}
+  .A .seg{margin-left:0}
+  .A .sel{min-width:96px;flex:1 1 28%}
+  .A .head p{width:100%}
+  .A thead th:first-child{width:150px}
+  .A tbody th,.A thead th:first-child{position:sticky;left:0;background:#fff;z-index:1}
+  .A thead th:first-child{background:#f8fafc}
+}
+
+/* =========================================================
+   案B:高密度グリッド(Linear × Attio)
+   ========================================================= */
+.B{--ink:#1c1d21;--sub:#6b6f76;--mute:#6f737a;--line:#ececef;--line2:#e2e3e7;--bg:#fff;--soft:#f7f7f8;--acc:#266df0;--red:#d7263d;--amb:#c77800;
+  font-family:"IBM Plex Sans JP",sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:52px 1fr;min-height:calc(100vh - 54px);font-size:13px;line-height:1.5}
+.B .rail{border-right:1px solid var(--line);background:var(--soft);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0}
+.B .rail .lg{width:28px;height:28px;border-radius:7px;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:600;font-size:12px;margin-bottom:10px}
+.B .rail a{width:36px;height:36px;display:grid;place-items:center;border-radius:8px;color:var(--sub)}
+.B .rail a:hover{background:#ececef;color:var(--ink)}
+.B .rail a[aria-current]{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line2)}
+.B .rail svg{width:18px;height:18px}
+.B .main{min-width:0;display:flex;flex-direction:column}
+.B .top{height:44px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 16px}
+.B .crumb{font-size:13px;color:var(--sub)}.B .crumb b{color:var(--ink);font-weight:500}
+.B .cmd{margin-left:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:8px;padding:4px 8px;color:var(--mute);font-size:12px;min-width:220px}
+.B .cmd kbd{margin-left:auto;font-family:inherit;font-size:11px;border:1px solid var(--line2);border-radius:4px;padding:0 4px}
+.B .bar{display:flex;align-items:center;gap:4px;padding:8px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.B .vt{padding:4px 10px;border-radius:6px;color:var(--sub);font-weight:500}
+.B .vt[aria-pressed=true]{background:var(--soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.B .chip{border:1px dashed var(--line2);border-radius:6px;padding:3px 8px;color:var(--sub);font-size:12px}
+.B .chip b{color:var(--ink);font-weight:500}
+.B .wk{margin-left:auto;display:flex;align-items:center;gap:2px;font-weight:500}
+.B .wk button{width:26px;height:26px;border-radius:6px;color:var(--sub)}.B .wk button:hover{background:var(--soft)}
+.B .new{background:var(--ink);color:#fff;border-radius:8px;padding:5px 12px;font-weight:500;font-size:12px;margin-left:8px;white-space:nowrap;flex:none}
+.B .body{display:grid;grid-template-columns:minmax(0,1fr) 300px;flex:1;min-height:0}
+.B .grid{overflow:auto;border-right:1px solid var(--line)}
+.B table{border-collapse:collapse;width:100%;min-width:900px;table-layout:fixed}
+.B th,.B td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:top}
+.B thead th{position:sticky;top:0;background:#fff;z-index:2;font-weight:500;font-size:12px;color:var(--sub);padding:8px 10px;height:52px}
+.B thead th b{display:block;color:var(--ink);font-size:13px}
+.B thead th.today b{color:var(--acc)}
+.B thead th .m{font-size:11px;color:var(--mute);font-weight:400}
+.B thead th .m.bad{color:var(--red);font-weight:500}
+.B thead th:first-child{width:220px}
+.B tbody th{font-weight:400;padding:10px 12px}
+.B tbody th b{font-weight:500;display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.B tbody th small{color:var(--sub);font-size:12px}
+.B td{padding:0;height:76px}
+.B .cell{display:block;width:100%;height:100%;text-align:left;padding:8px 10px;position:relative}
+.B .cell:hover{background:var(--soft)}
+.B .cell.short::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--red)}
+.B .cell .t{display:flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.B .kd{width:7px;height:7px;border-radius:2px;flex:none}
+.B .cell .h{font-size:11px;color:var(--mute)}
+.B .row{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.B .avs{display:flex}
+.B .av{width:20px;height:20px;border-radius:50%;background:#e8e9ec;border:2px solid #fff;margin-left:-5px;display:grid;place-items:center;font-size:10px;font-weight:600;color:#40434a}
+.B .av:first-child{margin-left:0}
+.B .av.cf{background:#ffe7c2;color:#8a4b00}
+.B .cnt{font-size:12px;color:var(--sub)}
+.B .cnt.bad{color:var(--red);font-weight:600}
+.B .off{color:var(--mute);font-size:12px;padding:10px}
+.B .none{color:#d0d2d6;padding:10px}
+.B .insp{display:flex;flex-direction:column;min-width:0}
+.B .insp h2{font-size:12px;font-weight:600;color:var(--sub);padding:12px 16px 6px;display:flex;gap:6px;align-items:center}
+.B .insp h2 .n{color:var(--ink)}
+.B .irow{display:grid;grid-template-columns:16px 1fr auto;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);align-items:start}
+.B .irow:hover{background:var(--soft)}
+.B .irow .ic{width:8px;height:8px;border-radius:50%;margin-top:6px}
+.B .irow p{font-size:12px;color:var(--sub)}
+.B .irow .k{font-size:11px;color:var(--mute)}
+.B .sum{padding:12px 16px;border-top:1px solid var(--line);margin-top:auto;font-size:12px;color:var(--sub);display:grid;grid-template-columns:1fr auto;gap:4px}
+.B .sum b{color:var(--ink);font-weight:500;text-align:right}
+.B .lg2{display:flex;gap:14px;flex-wrap:wrap;padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:var(--sub)}
+@media (max-width:900px){
+  .B{grid-template-columns:minmax(0,1fr);padding-bottom:56px}
+  .B .rail{position:fixed;bottom:0;left:0;right:0;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--line);z-index:20;height:56px;padding:0}
+  .B .rail .lg{display:none}
+  .B .cmd{min-width:0}.B .cmd span{display:none}
+  .B .body{grid-template-columns:minmax(0,1fr)}
+  .B .grid{border-right:0}
+  .B thead th:first-child{width:140px}
+  .B tbody th,.B thead th:first-child{position:sticky;left:0;background:#fff;z-index:3}
+  .B .bar{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+  .B .chip,.B .vt{flex:none}
+  .B .wk{margin-left:8px;flex:none}
+}
+
+/* =========================================================
+   案C:現場リーダー向け 1日ずつ確定(Procore × Fieldwire × ANDPAD)
+   ========================================================= */
+.C{--ink:#111;--sub:#5a5550;--bg:#f5f1ed;--card:#fff;--line:#d9d2ca;--acc:#ff5200;--accd:#c23e00;--ok:#2f6b3a;
+  font-family:"Zen Kaku Gothic New",sans-serif;color:var(--ink);background:var(--bg);min-height:calc(100vh - 54px);font-size:15px;line-height:1.6;font-weight:500}
+.C .top{background:#111;color:#fff;display:flex;align-items:center;gap:24px;padding:0 24px;height:56px}
+.C .top .lg{font-weight:900;letter-spacing:.06em;font-size:16px}
+.C .top nav{display:flex;gap:4px;height:100%}
+.C .top nav a{color:#cfcac4;text-decoration:none;display:flex;align-items:center;padding:0 12px;font-size:14px;border-bottom:3px solid transparent}
+.C .top nav a:hover{color:#fff}
+.C .top nav a[aria-current]{color:#fff;border-bottom-color:var(--acc);font-weight:700}
+.C .top .me{margin-left:auto;font-size:13px;color:#cfcac4}
+.C .page{max-width:1280px;margin:0 auto;padding:20px 24px 40px}
+.C .eyebrow{font-size:12px;letter-spacing:.14em;color:var(--sub);font-weight:700}
+.C h1{font-size:28px;font-weight:900;line-height:1.3;margin:2px 0 14px;display:flex;flex-wrap:wrap;align-items:baseline;gap:12px}
+.C h1 small{font-size:14px;font-weight:500;color:var(--sub)}
+.C .alert{display:flex;gap:12px;align-items:flex-start;background:#fff;border-left:6px solid var(--acc);padding:12px 16px;margin-bottom:16px}
+.C .alert b{font-size:16px}
+.C .alert ul{list-style:none;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin-top:2px}
+.C .alert li::before{content:"・"}
+.C .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:16px}
+.C .day{background:var(--card);border:2px solid transparent;padding:8px 10px;text-align:left;min-height:84px}
+.C .day:hover{border-color:#bbb}
+.C .day[aria-pressed=true]{border-color:#111;background:#111;color:#fff}
+.C .day .d{font-size:20px;font-weight:900;line-height:1.2}
+.C .day .d small{font-size:12px;font-weight:700;margin-left:4px}
+.C .day .s{font-size:12px;margin-top:4px}
+.C .day .x{display:inline-block;margin-top:4px;background:var(--accd);color:#fff;font-size:12px;font-weight:700;padding:0 6px}
+.C .day .o{display:inline-block;margin-top:4px;font-size:12px;color:var(--ok);font-weight:700}
+.C .day[aria-pressed=true] .o{color:#9fd4a8}
+.C .day.rest{color:#8d867f}
+.C .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.C .sites{display:flex;flex-direction:column;gap:8px}
+.C .srow{background:var(--card);display:grid;grid-template-columns:250px 1fr;gap:16px;padding:14px 16px;border-left:6px solid #d9d2ca}
+.C .srow.short{border-left-color:var(--acc)}
+.C .srow h3{font-size:17px;font-weight:900;line-height:1.35}
+.C .srow .meta{font-size:13px;color:var(--sub)}
+.C .srow .need{font-size:13px;margin-top:6px;font-weight:700}
+.C .srow.short .need{color:var(--accd)}
+.C .seats{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+.C .seat{min-height:44px;min-width:108px;padding:6px 10px;border:1px solid var(--line);background:#faf8f6;font-size:14px;display:flex;flex-direction:column;justify-content:center;text-align:left}
+.C .seat small{font-size:11px;color:var(--sub)}
+.C .seat.fore{border-color:#111}
+.C .seat.cf{background:#fff3e8;border-color:var(--acc)}
+.C .seat.cf small{color:var(--accd);font-weight:700}
+.C .seat.open{border:2px dashed var(--acc);background:#fff;color:var(--accd);font-weight:700;align-items:center}
+.C .seat.open:hover{background:#fff3e8}
+.C .seat.restc{border-style:dashed;color:var(--sub)}
+.C .mx{background:var(--card);padding:14px 16px}
+.C .mx h2{font-size:15px;font-weight:900;margin-bottom:8px}
+.C .mx table{border-collapse:collapse;width:100%}
+.C .mx th,.C .mx td{font-size:12px;padding:3px 2px;text-align:center}
+.C .mx th:first-child{text-align:left;font-weight:700;white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.C .mx td span{display:block;padding:4px 0;background:#eee8e2;font-weight:700}
+.C .mx td span.sh{background:var(--accd);color:#fff}
+.C .mx td span.cf{background:#fff;box-shadow:inset 0 0 0 2px var(--acc);color:var(--accd)}
+.C .mx td span.na{background:transparent;color:#b5ada5;font-weight:500}
+.C .mx td.sel span{outline:2px solid #111;outline-offset:-2px}
+.C .mx .k{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--sub);margin-top:8px}
+.C .mx .k i{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:4px;background:#eee8e2}
+.C .act{display:flex;gap:8px;margin-top:12px}
+.C .act button{flex:1;min-height:48px;font-weight:900;font-size:15px;border:2px solid #111;background:#fff}
+.C .act button.p{background:var(--accd);border-color:var(--accd);color:#fff}
+@media (max-width:900px){
+  .C .top{gap:12px;padding:0 12px;overflow-x:auto}
+  .C .top nav a{padding:0 8px;white-space:nowrap}
+  .C .top .me{display:none}
+  .C .page{padding:14px 12px 32px}
+  .C h1{font-size:22px}
+  .C .days{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:30%;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
+  .C .day{scroll-snap-align:start}
+  .C .cols{grid-template-columns:minmax(0,1fr)}
+  .C .cols>*{min-width:0}
+  .C .srow{grid-template-columns:1fr;gap:8px}
+  .C .seat{flex:1 1 calc(50% - 6px);min-width:0}
+  .C .mx{overflow-x:auto}
+  .C .mx table{min-width:420px}
+}
+</style>
+</head>
+<body>
+
+<div class="switcher" role="region" aria-label="デザイン案の切替">
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" aria-controls="optA" data-opt="A">A 参照画像を磨く</button>
+    <button class="tab" role="tab" aria-selected="false" aria-controls="optB" data-opt="B">B 高密度グリッド</button>
+    <button class="tab" role="tab" aria-selected="false" aria-controls="optC" data-opt="C">C 1日ずつ確定</button>
+  </div>
+  <p class="note" id="note" aria-live="polite"></p>
+</div>
+
+<!-- ========== 案A ========== -->
+<section class="option A active" id="optA" role="tabpanel" aria-label="案A"></section>
+<!-- ========== 案B ========== -->
+<section class="option B" id="optB" role="tabpanel" aria-label="案B"></section>
+<!-- ========== 案C ========== -->
+<section class="option C" id="optC" role="tabpanel" aria-label="案C"></section>
+
+<script>
+/* ---------- 3案共通の架空データ(実在の人物・会社ではありません) ---------- */
+const DAYS = ["2026-06-01","2026-06-02","2026-06-03","2026-06-04","2026-06-05","2026-06-06","2026-06-07"];
+const WD = ["日","月","火","水","木","金","土"];
+const TODAY = "2026-06-03";
+const M = {
+  m1:["佐藤 健司","職長"],m2:["鈴木 大輔","配管工"],m3:["高橋 翔","見習い"],
+  m4:["田中 誠","職長"],m5:["伊藤 蓮","配管工"],m6:["渡辺 悠斗","見習い"],
+  m7:["山本 剛","職長"],m8:["中村 拓海","配管工"],m9:["小林 颯","配管工"],
+  m10:["加藤 陽介","職長"],m11:["吉田 匠","配管工"],m12:["山田 涼","見習い"],
+  m13:["佐々木 隆","職長"],m14:["山口 海斗","配管工"],m15:["松本 直人","配管工"],
+  m16:["井上 修","職長"],m17:["木村 優","配管工"],m18:["林 大地","配管工"],
+  m19:["清水 亮","応援"],m20:["森 和也","応援"]
+};
+const SITES = [
+  {id:"s1",name:"青葉通りオフィス 給排水改修",area:"仙台市青葉区",team:["m1","m2","m3"],titles:["既設撤去","給水管布設","排水管接続","通水試験"]},
+  {id:"s2",name:"泉ヶ丘マンション 給湯更新",area:"仙台市泉区",team:["m4","m5","m6"],titles:["給湯配管","ボイラー据付","保温工事","試運転"]},
+  {id:"s3",name:"石巻港 冷凍倉庫 排水",area:"石巻市",team:["m7","m8","m9"],titles:["管路掘削","管渠敷設","埋戻し","勾配確認"]},
+  {id:"s4",name:"多賀城 物流センター 配管点検",area:"多賀城市",team:["m10","m11","m12"],titles:["圧力試験","漏水調査","点検作業","報告書作成"]},
+  {id:"s5",name:"名取 小学校 給水設備",area:"名取市",team:["m13","m14","m15"],titles:["受水槽配管","給水管布設","継手作業","通水試験"]},
+  {id:"s6",name:"富谷 新築集合住宅 配管",area:"富谷市",team:["m16","m17","m18"],titles:["スリーブ入れ","立て管","横引き配管","水圧試験"]}
+];
+const KIND = {work:"現場作業",proc:"工程",insp:"点検",meet:"会議",move:"移動",off:"休工"};
+const E = {}; // key: site|day
+SITES.forEach((s,si)=>DAYS.forEach((d,di)=>{
+  if(di===6) return; // 日曜は予定なし
+  if(di===5){ // 土曜
+    E[s.id+"|"+d] = si%2===0 ? {kind:"move",title:"資材搬入・片付け",time:"08:00〜12:00",req:2,mem:s.team.slice(0,2)} : {kind:"off",title:"休工",time:"",req:0,mem:[]};
+    return;
+  }
+  const kind = (si+di)%3===0 ? "proc" : "work";
+  E[s.id+"|"+d] = {kind,title:s.titles[(si+di)%4],time:"08:00〜17:00",req:3,mem:s.team.slice()};
+}));
+Object.assign(E["s4|2026-06-02"],{kind:"insp",title:"社内検査",time:"09:00〜12:00"});
+Object.assign(E["s5|2026-06-01"],{kind:"meet",title:"元請定例会議",time:"14:00〜15:30",req:2,mem:["m13","m14"]});
+E["s6|2026-06-03"].req = 5;                                   // 不足 2
+E["s2|2026-06-04"].mem = ["m4","m5"];                         // 不足 1
+E["s4|2026-06-03"].req = 4; E["s4|2026-06-03"].mem.push("m2");// 鈴木:青葉と多賀城が重複
+E["s5|2026-06-05"].req = 4; E["s5|2026-06-05"].mem.push("m8");// 中村:石巻と名取が重複
+
+const ent = (s,d)=>E[s+"|"+d];
+const staff = e=>e && e.kind!=="off";
+const short = e=>staff(e) && e.mem.length<e.req;
+const dup = {}; // member|day -> [site]
+SITES.forEach(s=>DAYS.forEach(d=>{const e=ent(s.id,d); if(staff(e)) e.mem.forEach(m=>{(dup[m+"|"+d] ||= []).push(s.id)})}));
+const conflicts = Object.entries(dup).filter(([,v])=>v.length>1).map(([k,v])=>({m:k.split("|")[0],d:k.split("|")[1],sites:v}));
+const isConf = (s,d,m)=>(dup[m+"|"+d]||[]).length>1 && (m? true:false);
+const confIn = (s,d)=>{const e=ent(s,d); return staff(e) ? e.mem.filter(m=>dup[m+"|"+d].length>1) : []};
+const shortages = []; SITES.forEach(s=>DAYS.forEach(d=>{const e=ent(s.id,d); if(short(e)) shortages.push({s:s.id,d,miss:e.req-e.mem.length,e})}));
+const dayTot = d=>{let req=0,as=0; SITES.forEach(s=>{const e=ent(s.id,d); if(staff(e)){req+=e.req;as+=e.mem.length}}); return {req,as}};
+const md = d=>{const [,m,dd]=d.split("-"); return (+m)+"/"+(+dd)};
+const wd = d=>WD[new Date(d+"T00:00:00").getDay()];
+const site = id=>SITES.find(s=>s.id===id);
+const short1 = n=>n.split(" ")[0];
+const ini = id=>M[id][0].charAt(0);
+
+/* ---------- 簡易アイコン(線画 SVG) ---------- */
+const I = {
+  home:'<path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+  box:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.6c2.6.2 4.6 2 5.3 5.4"/>',
+  bell:'<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  srch:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  l:'<path d="M15 6l-6 6 6 6"/>', r:'<path d="M9 6l6 6-6 6"/>'
+};
+const ic = (k,extra="")=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${I[k]}</svg>`;
+
+/* =========================================================
+   案A
+   ========================================================= */
+function renderA(){
+  const nav = [["home","ホーム"],["cal","スケジュール",1],["doc","日報"],["box","案件管理"],["users","メンバー"],["bell","通知",0,8],["set","設定"]];
+  const kcls = {work:"k-work",proc:"k-proc",insp:"k-insp",meet:"k-meet",move:"k-move",off:"k-off"};
+  const today = SITES.map(s=>({s,e:ent(s.id,TODAY)})).filter(x=>staff(x.e));
+  const ppl = new Set(today.flatMap(x=>x.e.mem)).size;
+  const miss = today.reduce((a,x)=>a+Math.max(0,x.e.req-x.e.mem.length),0);
+  document.getElementById("optA").innerHTML = `
+  <aside class="side" aria-label="メインメニュー">
+    <div class="brand"><span class="logo">さ</span><span>さくら株式会社<small>業務管理システム</small></span></div>
+    <nav class="nav">${nav.map(([i,l,cur,b])=>`<a href="#" ${cur?'aria-current="page"':""}>${ic(i)}<span class="lbl">${l}</span>${b?`<span class="badge">${b}</span>`:""}</a>`).join("")}</nav>
+  </aside>
+  <div class="main">
+    <div class="head"><h1>スケジュール</h1><p>現場ごとの人員と工程を週単位で手配します</p></div>
+    <div class="tools">
+      <div class="box week"><button aria-label="前の週">${ic("l",'width="16"')}</button><span class="num">2026/6/1(月)〜 6/7(日)</span><button aria-label="次の週">${ic("r",'width="16"')}</button></div>
+      <div class="box sel"><span>職長</span>すべて ▾</div>
+      <div class="box sel"><span>案件</span>すべて ▾</div>
+      <div class="box sel"><span>工程タイプ</span>すべて ▾</div>
+      <div class="box seg" role="group" aria-label="表示切替"><button aria-pressed="true">現場別</button><button aria-pressed="false">人別</button></div>
+    </div>
+    <div class="wrap">
+      <div class="box tablebox">
+        <table>
+          <thead>
+            <tr><th scope="col">現場</th>${DAYS.map(d=>{const w=wd(d);return `<th scope="col" class="${d===TODAY?"today":""} ${w==="土"?"sat":w==="日"?"sun":""}">${md(d)}(${w})</th>`}).join("")}</tr>
+            <tr class="tot"><td>割当 / 必要</td>${DAYS.map(d=>{const t=dayTot(d);return `<td class="num ${t.as<t.req?"short":""}">${t.req?`${t.as}/${t.req}名`:"—"}</td>`}).join("")}</tr>
+          </thead>
+          <tbody>
+          ${SITES.map((s,i)=>`<tr><th scope="row"><div class="site"><span class="dot">${s.area.slice(0,1)}</span><div><b>${s.name}</b><small>${s.area}・職長 ${short1(M[s.team[0]][0])}</small></div></div></th>
+            ${DAYS.map(d=>{const e=ent(s.id,d); if(!e) return `<td class="c ${d===TODAY?"today":""}"><div class="empty">—</div></td>`;
+              if(e.kind==="off") return `<td class="c"><div class="card k-off" style="padding-top:22px">休工</div></td>`;
+              const sh=short(e), cf=confIn(s.id,d).length;
+              return `<td class="c ${d===TODAY?"today":""}"><button class="card ${kcls[e.kind]} ${sh?"short":""}" aria-label="${s.name} ${md(d)} ${e.title} 割当${e.mem.length}名 必要${e.req}名${sh?" 不足":""}${cf?" 重複あり":""}">
+                <div class="t">${e.title}</div><div class="h num">${e.time}</div>
+                <div class="f"><span class="pill num">${e.mem.length}/${e.req}</span>${sh?`<span style="color:var(--red);font-weight:700">不足${e.req-e.mem.length}</span>`:cf?`<span class="warn" title="同じ日に別現場と重複">⚠重複</span>`:""}</div></button></td>`}).join("")}</tr>`).join("")}
+          </tbody>
+        </table>
+        <div class="legend">${Object.entries(KIND).map(([k,v])=>`<span><i class="${kcls[k]}"></i>${v}</span>`).join("")}<span style="margin-left:auto"><i style="border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red);background:#fff"></i>人員不足(数字は 割当/必要)</span><span class="warn">⚠ 同じ日に別現場と重複</span></div>
+      </div>
+      <div>
+        <section class="box panel"><h2>本日 ${md(TODAY)}(${wd(TODAY)})</h2>
+          <div class="stats"><div><b class="num">${today.length}</b>稼働現場</div><div><b class="num">${ppl}</b>稼働人員</div><div class="${miss?"bad":""}"><b class="num">${miss}</b>不足人数</div></div>
+          <ul class="list">${today.slice(0,4).map(x=>`<li><span>${x.e.title}<small>${x.s.name}</small></span><span class="num">${x.e.time}</span></li>`).join("")}</ul>
+        </section>
+        <section class="box panel issues"><h2>未解決の競合・課題<span class="count num">${conflicts.length+shortages.length}</span></h2>
+          <div class="iss r"><h3>ダブルブッキング<span class="num">${conflicts.length}件</span></h3>${conflicts.map(c=>`<p>${M[c.m][0]} ${md(c.d)}:${c.sites.map(x=>site(x).name.split(" ")[0]).join(" / ")}</p>`).join("")}</div>
+          <div class="iss a"><h3>人員不足<span class="num">${shortages.length}件</span></h3>${shortages.map(x=>`<p>${site(x.s).name.split(" ")[0]} ${md(x.d)}:${x.e.mem.length}/${x.e.req}名(${x.miss}名不足)</p>`).join("")}</div>
+          <div class="btns"><button class="p">予定を追加</button><button>印刷</button><button>CSV出力</button></div>
+        </section>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+   案B
+   ========================================================= */
+function renderB(){
+  const kc = {work:"#2e9e63",proc:"#266df0",insp:"#c98a00",meet:"#8a8f98",move:"#5f6b7a",off:"#c4c6cc"};
+  const issues = [
+    ...conflicts.map(c=>({c:"#c77800",t:`${M[c.m][0]} が同じ日に2現場`,p:c.sites.map(x=>site(x).name).join(" / "),k:`${md(c.d)}(${wd(c.d)})`})),
+    ...shortages.map(x=>({c:"#d7263d",t:`${site(x.s).name.split(" ")[0]} ${x.miss}名不足`,p:`${x.e.title}・割当 ${x.e.mem.length}/${x.e.req}名`,k:`${md(x.d)}(${wd(x.d)})`}))
+  ];
+  const wkReq = DAYS.reduce((a,d)=>a+dayTot(d).req,0), wkAs = DAYS.reduce((a,d)=>a+dayTot(d).as,0);
+  document.getElementById("optB").innerHTML = `
+  <nav class="rail" aria-label="メインメニュー"><span class="lg">S</span>
+    ${[["home","ホーム"],["cal","スケジュール",1],["doc","日報"],["box","案件"],["users","メンバー"],["set","設定"]].map(([i,l,c])=>`<a href="#" aria-label="${l}" title="${l}" ${c?'aria-current="page"':""}>${ic(i)}</a>`).join("")}
+  </nav>
+  <div class="main">
+    <div class="top"><div class="crumb">スケジュール / <b>手配表</b></div><div class="cmd">${ic("srch",'width="14"')}<span>現場・人・工程を検索</span><kbd>Ctrl K</kbd></div></div>
+    <div class="bar">
+      <button class="vt" aria-pressed="true">現場 × 日</button><button class="vt" aria-pressed="false">人 × 日</button><button class="vt" aria-pressed="false">課題のみ</button>
+      <span class="chip">職長 <b>すべて</b></span><span class="chip">工程 <b>すべて</b></span>
+      <div class="wk"><button aria-label="前の週">${ic("l",'width="14"')}</button><span class="num">6月1日 – 7日</span><button aria-label="次の週">${ic("r",'width="14"')}</button><button class="new">+ 予定</button></div>
+    </div>
+    <div class="body">
+      <div class="grid">
+        <table>
+          <thead><tr><th scope="col">現場</th>${DAYS.map(d=>{const t=dayTot(d);return `<th scope="col" class="${d===TODAY?"today":""}"><b>${md(d)} ${wd(d)}${d===TODAY?" ・今日":""}</b><span class="m num ${t.as<t.req?"bad":""}">${t.req?`${t.as}/${t.req} 名`:"予定なし"}</span></th>`}).join("")}</tr></thead>
+          <tbody>${SITES.map(s=>`<tr><th scope="row"><b>${s.name}</b><small>${s.area}・${short1(M[s.team[0]][0])}</small></th>
+            ${DAYS.map(d=>{const e=ent(s.id,d); if(!e) return `<td><div class="none">·</div></td>`; if(e.kind==="off") return `<td><div class="off">休工</div></td>`;
+              const sh=short(e), cf=confIn(s.id,d);
+              return `<td><button class="cell ${sh?"short":""}" aria-label="${s.name} ${md(d)} ${e.title} ${e.mem.length}/${e.req}名${sh?" 不足":""}${cf.length?" 重複あり":""}">
+                <span class="t"><span class="kd" style="background:${kc[e.kind]}" title="${KIND[e.kind]}"></span>${e.title}</span><span class="h num">${e.time.replace("〜","–")}</span>
+                <span class="row"><span class="avs">${e.mem.slice(0,5).map(m=>`<span class="av ${cf.includes(m)?"cf":""}" title="${M[m][0]}${cf.includes(m)?"(重複)":""}">${ini(m)}</span>`).join("")}</span><span class="cnt num ${sh?"bad":""}">${e.mem.length}/${e.req}</span></span></button></td>`}).join("")}</tr>`).join("")}
+          </tbody>
+        </table>
+        <div class="lg2">${Object.entries(KIND).map(([k,v])=>`<span><span class="kd" style="display:inline-block;background:${kc[k]};margin-right:4px"></span>${v}</span>`).join("")}<span>左端の赤線 = 不足</span><span>橙の丸 = 同日に別現場と重複している人</span></div>
+      </div>
+      <aside class="insp" aria-label="課題">
+        <h2>課題 <span class="n num">${issues.length}</span></h2>
+        ${issues.map(x=>`<div class="irow"><span class="ic" style="background:${x.c}"></span><div><div>${x.t}</div><p>${x.p}</p></div><span class="k num">${x.k}</span></div>`).join("")}
+        <div class="sum"><span>今週の必要人数</span><b class="num">${wkReq} 名</b><span>割当済み</span><b class="num">${wkAs} 名</b><span>不足</span><b class="num" style="color:var(--red)">${shortages.reduce((a,x)=>a+x.miss,0)} 名</b></div>
+      </aside>
+    </div>
+  </div>`;
+}
+
+/* =========================================================
+   案C
+   ========================================================= */
+let selC = TODAY;
+function renderC(){
+  const d = selC;
+  // 不足 → 重複 → その他 の順に並べる(上から片付けられるように)
+  const rank = x=>!x.e ? 9 : short(x.e) ? 0 : confIn(x.s.id,d).length ? 1 : x.e.kind==="off" ? 3 : 2;
+  const sitesDay = SITES.map(s=>({s,e:ent(s.id,d)})).sort((a,b)=>rank(a)-rank(b));
+  const allIssues = [...shortages.map(x=>`${md(x.d)} ${site(x.s).name.split(" ")[0]} あと${x.miss}名`),...conflicts.map(c=>`${md(c.d)} ${M[c.m][0]} が2現場に重複`)];
+  document.getElementById("optC").innerHTML = `
+  <header class="top"><span class="lg">SAKURA</span>
+    <nav aria-label="メインメニュー">${["ホーム","手配","日報","案件","台帳"].map((l,i)=>`<a href="#" ${i===1?'aria-current="page"':""}>${l}</a>`).join("")}</nav>
+    <span class="me">事務 担当者</span></header>
+  <div class="page">
+    <div class="eyebrow">WEEK 23 · 2026/6/1 – 6/7</div>
+    <h1>手配表<small>日を選んで、空いている席を埋めていきます</small></h1>
+    <div class="alert" role="status"><div><b>要対応 ${allIssues.length}件</b><ul>${allIssues.map(t=>`<li>${t}</li>`).join("")}</ul></div></div>
+    <div class="days" role="group" aria-label="日付を選ぶ">${DAYS.map(x=>{const t=dayTot(x),n=shortages.filter(s=>s.d===x).reduce((a,s)=>a+s.miss,0),cf=conflicts.filter(c=>c.d===x).length;
+      return `<button class="day ${t.req?"":"rest"}" aria-pressed="${x===d}" data-day="${x}"><div class="d num">${md(x)}<small>${wd(x)}</small></div>
+        <div class="s num">${t.req?`${t.as}/${t.req}名`:"予定なし"}</div>${n?`<span class="x num">${n}名不足</span>`:cf?`<span class="x">重複${cf}</span>`:t.req?`<span class="o">充足</span>`:""}</button>`}).join("")}</div>
+    <div class="cols">
+      <div class="sites">${sitesDay.map(({s,e})=>{
+        if(!e) return "";
+        if(e.kind==="off") return `<div class="srow"><div><h3>${s.name}</h3><div class="meta">${s.area}</div></div><div class="seats"><span class="seat restc">休工</span></div></div>`;
+        const sh=short(e), cf=confIn(s.id,d);
+        const open = Math.max(0,e.req-e.mem.length);
+        return `<div class="srow ${sh?"short":""}"><div><h3>${s.name}</h3><div class="meta num">${s.area}・${e.title}・${e.time}</div><div class="need num">${sh?`あと ${open}名 必要`:`${e.mem.length}/${e.req}名 そろっています`}</div></div>
+          <div class="seats">${e.mem.map((m,i)=>`<button class="seat ${i===0&&M[m][1]==="職長"?"fore":""} ${cf.includes(m)?"cf":""}">${M[m][0]}<small>${cf.includes(m)?"⚠ "+dup[m+"|"+d].filter(x=>x!==s.id).map(x=>site(x).name.split(" ")[0]).join("・")+"と重複":M[m][1]}</small></button>`).join("")}
+          ${Array.from({length:open},()=>`<button class="seat open">+ 空き</button>`).join("")}</div></div>`}).join("") || `<div class="srow"><div><h3>この日の予定はありません</h3></div></div>`}
+      </div>
+      <aside class="mx" aria-label="週の一覧">
+        <h2>今週の充足状況</h2>
+        <table><thead><tr><th scope="col"><span class="sr">現場</span></th>${DAYS.map(x=>`<th scope="col">${md(x)}<br>${wd(x)}</th>`).join("")}</tr></thead>
+        <tbody>${SITES.map(s=>`<tr><th scope="row" title="${s.name}">${s.name.split(" ")[0]}</th>${DAYS.map(x=>{const e=ent(s.id,x);let cls="na",txt="–";
+          if(e&&e.kind==="off"){txt="休"} else if(e){txt=`${e.mem.length}/${e.req}`;cls=short(e)?"sh":confIn(s.id,x).length?"cf":""}
+          return `<td class="${x===d?"sel":""}"><span class="num ${cls}">${txt}</span></td>`}).join("")}</tr>`).join("")}</tbody></table>
+        <div class="k"><span><i></i>充足</span><span><i style="background:var(--accd)"></i>不足</span><span><i style="background:#fff;box-shadow:inset 0 0 0 2px var(--acc)"></i>重複あり</span></div>
+        <div class="act"><button class="p">予定を追加</button><button>印刷</button></div>
+      </aside>
+    </div>
+  </div>`;
+  document.querySelectorAll("#optC .day").forEach(b=>b.onclick=()=>{selC=b.dataset.day;renderC();document.querySelector(`#optC .day[data-day="${selC}"]`).focus()});
+}
+
+/* ---------- 切替 ---------- */
+const NOTES = {
+  A:"<b>基づいた参考:</b>SmartHR(日本語の業務SaaS:左ナビ・白地・1px罫線・角丸4〜8px)+ Stripe(淡い罫線 #e5edf5・控えめな面)。<br><b>狙い:</b>参照画像「スケジュール.png」の構成をそのまま磨き、KPIカード横並びをやめて右パネル内の1行集計にまとめた案。",
+  B:"<b>基づいた参考:</b>Linear(13px主体・1px極細罫線・アイコンだけの細いナビ)+ Attio(白地の表に人のアイコン・黒いボタン)。<br><b>狙い:</b>事務所で一週間を一度に見渡す人向け。色付きカードをやめ、表の密度を上げて1画面に全現場×7日を収める案。",
+  C:"<b>基づいた参考:</b>Procore(温かいグレー地 #f5f1ed・黒×オレンジ・大きな見出し)+ Fieldwire(大きなボタン)+ ANDPAD(日本語の太い見出し)。<br><b>狙い:</b>現場リーダーがスマホでも使う前提。1日を選び、空いている席(点線)を埋めていく。表は右の小さな一覧に縮めた案。"
+};
+function show(o){
+  document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.opt===o));
+  document.querySelectorAll(".option").forEach(s=>s.classList.toggle("active",s.id==="opt"+o));
+  document.getElementById("note").innerHTML = NOTES[o];
+  history.replaceState(null,"","#"+o);
+}
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>show(t.dataset.opt));
+window.addEventListener("hashchange",()=>{const h=location.hash.slice(1); if(["A","B","C"].includes(h)) show(h)});
+renderA(); renderB(); renderC();
+show(["A","B","C"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "A");
+</script>
+</body>
+</html>

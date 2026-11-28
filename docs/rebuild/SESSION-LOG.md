@@ -4,6 +4,41 @@
 
 ---
 
+## S32 — デザイン基準(DESIGN.md)と手配表の初期3案 / 2026-11-28
+
+### コンテキスト
+畠中様より、画面デザインを「参考集め → 3案 → 禁止事項 → 辛口検証 → 仕上げ」の手順で進める指示。
+今回は手順1(参考集め・DESIGN.md)と手順2(手配表の3案)まで。**src/ は変更していない。push なし。**
+
+### ベストプラクティス事前宣言
+- 観察は感想ではなく実測値(getComputedStyle)で記録。公開ページのみ、ログイン・フォーム送信なし
+- 3案は色違いではなく、ナビ構造・密度・表の見せ方・フォント・色の考え方を変える
+- 単一 HTML(外部は Google Fonts のみ)、架空データ、375px と 1440px の両方で確認
+- 禁止事項(Inter・紫グラデ・光るボタン・セリフ斜体・統計カード4枚横並び)を自己チェック
+
+### このセッションで完了
+1. 参考10件の調査とスクショ `design/references/2026-11-28/`
+   Linear / Attio / Stripe / SmartHR / freee / ANDPAD / Buildertrend / Procore / Fieldwire / Photoruction
+   (KANNA は自動取得で中身が表示されず Buildertrend に差し替え)
+2. `DESIGN.md`(リポジトリ直下): 10件の観察表、共通ルール、日本語フォント比較(BIZ UDPゴシック / IBM Plex Sans JP / Zen Kaku Gothic New ほか)、禁止事項、参照画像との関係、手順4・5のチェック項目、3案の記録
+3. 手配表の3案 `design/proposals/2026-11-28_schedule-3options.html`
+   - A 参照画像を磨く(SmartHR+Stripe、BIZ UDPゴシック)自己採点 6.5
+   - B 高密度グリッド(Linear+Attio、IBM Plex Sans JP)自己採点 7
+   - C 1日ずつ確定(Procore+Fieldwire+ANDPAD、Zen Kaku Gothic New)自己採点 7.5
+   - スクショ `design/proposals/2026-11-28/{A,B,C}_PC1440.png`, `{A,B,C}_375.jpg`
+4. 検証で直したこと: 375px の横はみ出し、BIZ UDPゴシックで「–」が出ない問題(「〜」に統一)、補助文字のコントラスト、白文字を載せるオレンジの濃さ
+
+### 未対応・注意
+- 公開ページはマーケティング用で、アプリ本体の UI は埋め込み画像からの読み取り(DESIGN.md に明記)
+- shadcn/ui・Magic UI は未導入(手順5で導入予定)
+- 375px のスクショはブラウザの画面幅エミュレーションで撮影(1倍、JPEG)
+
+### 次セッションのファーストアクション
+1. 畠中様が A / B / C のどれを選んだか確認
+2. 選ばれた案で DESIGN.md §3 の本文フォントと主色を確定 → 手配表を本制作(手順4の辛口検証 → 手順5)
+
+---
+
 ## S31 — 手配表を保存できるようにする(DB 化)/ 2026-11-28
 
 ### コンテキスト
