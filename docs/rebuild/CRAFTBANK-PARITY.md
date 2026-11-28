@@ -9,9 +9,9 @@
 | 1 | 日報作成 | 一部 | SP `sp/report3/new` は実データ送信。PC `pc/report3/new` は mock。作業者・開始/終了・人工・移動時間・協力会社・出張・雑費/交際費・様式10種・ロック日時は未対応 |
 | 2 | 日報一覧 | 実装済み | `pc/reports`、CSV、承認 `pc/approvals` |
 | 3 | 月カレンダー | なし | 週表示のみ |
-| 4 | 手配表(現場×日、必要人数、不足/競合警告) | mockのみ | **S30 で実装** `pc/schedules`(画面内 state、保存なし) |
-| 5 | ホワイトボード(人×日、一括割当) | mockのみ | **S30 で実装** `pc/schedules?view=member` |
-| 6 | 予定の詳細 | 一部(mock) | S30 で人員入替・必要人数変更・住所を実装。繰り返し・色ラベル・地図・編集/削除・報告作成は未 |
+| 4 | 手配表(現場×日、必要人数、不足/競合警告) | 実装済み(DB 未適用) | S30 画面 / S31 保存対応(migration 0014 適用後に実データで動く) |
+| 5 | ホワイトボード(人×日、一括割当) | 実装済み(DB 未適用) | `pc/schedules?view=member`、一括割当も保存対応 |
+| 6 | 予定の詳細 | 一部 | 人員入替・必要人数変更・予定の追加/削除・状態/メモ表示は保存対応。繰り返し・色ラベル編集・地図・工程名や時間の編集・報告作成は未 |
 | 7 | 案件一覧(状態・元請・請負金額・人工・出来高・粗利) | mockのみ | `pc/projects`。登録は実データ |
 | 8 | 案件詳細(出来高・人工予実・フォルダ・コピー) | 一部 | `pc/projects/[id]`。出来高・人工予実・写真フォルダ・コピーなし |
 | 9 | メンバー台帳(所属・工事カテゴリ・権限グループ・LINE) | 一部 | `pc/users`(profiles)。追加項目なし |
@@ -28,8 +28,9 @@
 | 20 | 原価管理 | 一部 | `pc/cost` は mock、`pc/expense` は実データ |
 | 21 | 権限 / 2FA | 一部 | 5 ロール判定あり。2FA なし |
 
-## 手配表の本実装に必要なもの(未着手・要判断)
+## 手配表の DB 化(S31 で実装、本番未適用)
 
-- テーブル案: `members`(profiles と別に協力会社作業員も持つか要判断)/ `schedule_entries`(tenant_id, project_id, date, kind, title, start/end, required_count, foreman_id, 繰り返し, 色ラベル)/ `schedule_assignments`(entry_id, member_id, UNIQUE)
-- 保存は Server Action。保存前に `_lib/schedule-logic.ts` の不足・重複検出をそのまま流用できる
-- 重複は「警告のみ(保存は許可)」か「禁止」かを決める必要あり(現状は警告のみ)
+- テーブル: `schedule_entries`(予定)/ `schedule_assignments`(割り当て)— `supabase/migrations/0014_schedules.sql`
+- 書き込み: `src/features/schedules/actions.ts`(Server Actions)、読み込み: `src/features/schedules/queries.ts`
+- 重複は警告のみ(保存は許可)— 2026-11-28 決定
+- 協力会社の作業員は対象外。将来 `schedule_assignments.external_worker_id` を追加して対応

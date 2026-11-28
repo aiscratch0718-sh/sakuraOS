@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   CalendarDays,
+  CalendarPlus,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   CirclePause,
   Cloud,
   CloudSun,
   Download,
   HardHat,
   LayoutGrid,
+  LoaderCircle,
   MapPin,
   Minus,
   Plus,
@@ -19,6 +23,7 @@ import {
   Rows3,
   Search,
   Sun,
+  Trash2,
   TriangleAlert,
   Truck,
   UserMinus,
@@ -29,15 +34,23 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui";
-import type { ProjectRow } from "../projects/_data/mock-projects";
+import { addDays } from "./_data/mock-schedules";
+import type {
+  EntryKind,
+  EntryStatus,
+  Member,
+  ScheduleEntry,
+  ScheduleMode,
+  Site,
+} from "@/features/schedules/types";
 import {
-  addDays,
-  DEMO_TODAY,
-  DEMO_WEEK_START,
-  type EntryKind,
-  type Member,
-  type ScheduleEntry,
-} from "./_data/mock-schedules";
+  assignScheduleMembers,
+  createScheduleEntry,
+  deleteScheduleEntry,
+  setScheduleRequiredCount,
+  unassignScheduleMember,
+} from "@/features/schedules/actions";
+import type { ScheduleActionResult } from "@/features/schedules/schemas";
 import {
   conflictMembersByEntry,
   entriesByMemberDay,
@@ -47,6 +60,7 @@ import {
   MAX_REQUIRED,
   scheduleReducer,
   type DoubleBooking,
+  type ScheduleAction,
   type Shortage,
 } from "./_lib/schedule-logic";
 
@@ -76,6 +90,13 @@ const WORK_TYPE_DOT: Record<string, string> = {
 
 const WEEKDAY = ["日", "月", "火", "水", "木", "金", "土"];
 
+const STATUS_LABEL: Record<EntryStatus, string> = {
+  planned: "予定",
+  confirmed: "確定",
+  done: "完了",
+  cancelled: "中止",
+};
+
 export type ViewMode = "site" | "member";
 
 /* ============================================================
@@ -83,22 +104,83 @@ export type ViewMode = "site" | "member";
    ============================================================ */
 
 export function SchedulesClient({
-  projects,
+  mode,
+  canEdit,
+  weekStart,
+  today,
+  sites,
   members,
   initialEntries,
   initialView = "site",
 }: {
-  projects: ProjectRow[];
+  /** live = DB に保存 / demo = 見本データ(画面内のみ) */
+  mode: ScheduleMode;
+  /** 編集できるロールか(作業員は閲覧のみ) */
+  canEdit: boolean;
+  /** 表示する週の月曜(YYYY-MM-DD) */
+  weekStart: string;
+  /** 本日(YYYY-MM-DD、日本時間) */
+  today: string;
+  sites: Site[];
   members: Member[];
   initialEntries: ScheduleEntry[];
   /** URL の ?view=member から渡される初期表示 */
   initialView?: ViewMode;
 }) {
-  // 予定(デモでは画面内 state のみ。本実装は Server Action で保存)
-  const [entries, dispatch] = useReducer(scheduleReducer, initialEntries);
+  const router = useRouter();
+  const pathname = usePathname();
 
-  const [weekStart, setWeekStart] = useState(DEMO_WEEK_START);
+  // 予定。画面には楽観的に即反映し、live モードでは Server Action で保存する
+  const [entries, dispatch] = useReducer(scheduleReducer, initialEntries);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  // サーバーから新しいデータが届いたら(保存後の再検証・週移動)差し替える
+  useEffect(() => {
+    dispatch({ type: "reset", entries: initialEntries });
+  }, [initialEntries]);
+
+  const [isSaving, startSaving] = useTransition();
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  /**
+   * 楽観更新 + 失敗時の巻き戻し。
+   * 1) 画面を先に変える 2) 保存 3) 失敗したら直前の状態に戻し、サーバーの最新で取り直す
+   */
+  const mutate = (action: ScheduleAction, save: () => Promise<ScheduleActionResult>) => {
+    const snapshot = entriesRef.current;
+    dispatch(action);
+    setSaveError(null);
+    if (mode === "demo") return;
+    startSaving(async () => {
+      let result: ScheduleActionResult;
+      try {
+        result = await save();
+      } catch {
+        result = { ok: false, error: "通信に失敗しました。もう一度お試しください。" };
+      }
+      if (!result.ok) {
+        dispatch({ type: "reset", entries: snapshot });
+        setSaveError(result.error);
+        router.refresh();
+      }
+    });
+  };
+
   const [view, setView] = useState<ViewMode>(initialView);
+  const [addTarget, setAddTarget] = useState<{ projectId: string; date: string } | null>(null);
+
+  /** 週・表示を URL に反映(週移動はサーバーから再読み込み) */
+  const goTo = (week: string | null, nextView: ViewMode = view) => {
+    const q = new URLSearchParams();
+    if (week) q.set("week", week);
+    if (nextView === "member") q.set("view", "member");
+    const qs = q.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+  const changeView = (v: ViewMode) => {
+    setView(v);
+    window.history.replaceState(null, "", `${pathname}?week=${weekStart}${v === "member" ? "&view=member" : ""}`);
+  };
   const [projectFilter, setProjectFilter] = useState("all");
   const [leaderFilter, setLeaderFilter] = useState("all");
   const [kindFilter, setKindFilter] = useState<"all" | EntryKind>("all");
@@ -112,7 +194,7 @@ export function SchedulesClient({
   const weekDates = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = weekDates[6]!;
 
-  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const projectById = useMemo(() => new Map(sites.map((p) => [p.id, p])), [sites]);
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
   // 今週の予定
@@ -146,7 +228,7 @@ export function SchedulesClient({
     const ids = Array.from(new Set(weekEntries.map((e) => e.projectId)));
     return ids
       .map((id) => projectById.get(id))
-      .filter((p): p is ProjectRow => !!p)
+      .filter((p): p is Site => !!p)
       .filter((p) => projectFilter === "all" || p.id === projectFilter)
       .filter((p) => leaderFilter === "all" || p.leader === leaderFilter)
       .filter((p) => kindFilter === "all" || weekEntries.some((e) => e.projectId === p.id && e.kind === kindFilter))
@@ -228,16 +310,36 @@ export function SchedulesClient({
         subtitle="人員・工程のスケジュールを現場ごと / 人ごとに管理します"
       />
 
+      {mode === "demo" && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          手配表のテーブルがまだ作成されていないため、見本データを表示しています。操作は画面内だけで、保存されません。
+        </div>
+      )}
+      {saveError && (
+        <div role="alert" className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+          <CircleAlert className="h-4 w-4 flex-shrink-0" aria-hidden />
+          <span className="flex-1">{saveError}(画面は保存前の状態に戻しました)</span>
+          <button
+            type="button"
+            onClick={() => setSaveError(null)}
+            className="rounded px-2 py-0.5 text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+          >
+            閉じる
+          </button>
+        </div>
+      )}
+
       {/* ツールバー */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
         <div className="flex items-center gap-1 rounded-md border border-slate-200 px-1 py-0.5">
-          <IconButton label="前の週へ" onClick={() => setWeekStart(addDays(weekStart, -7))}>
+          <IconButton label="前の週へ" onClick={() => goTo(addDays(weekStart, -7))}>
             <ChevronLeft className="h-4 w-4" />
           </IconButton>
           <span className="px-1 text-xs font-semibold text-slate-800" aria-live="polite">
             {fmtFull(weekStart)} 〜 {fmtFull(weekEnd)}
           </span>
-          <IconButton label="次の週へ" onClick={() => setWeekStart(addDays(weekStart, 7))}>
+          {isSaving && <LoaderCircle className="h-3.5 w-3.5 animate-spin text-blue-600 motion-reduce:animate-none" aria-label="保存中" />}
+          <IconButton label="次の週へ" onClick={() => goTo(addDays(weekStart, 7))}>
             <ChevronRight className="h-4 w-4" />
           </IconButton>
         </div>
@@ -283,18 +385,28 @@ export function SchedulesClient({
         </label>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setAddTarget({ projectId: "", date: weekDates.includes(today) ? today : weekStart })}
+              className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
+            >
+              <CalendarPlus className="h-3.5 w-3.5" aria-hidden />
+              予定を追加
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setWeekStart(DEMO_WEEK_START)}
+            onClick={() => goTo(null)}
             className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             今日
           </button>
           <div role="group" aria-label="表示切替" className="flex rounded-md border border-slate-300 p-0.5">
-            <ViewToggle active={view === "site"} onClick={() => setView("site")} icon={LayoutGrid}>
+            <ViewToggle active={view === "site"} onClick={() => changeView("site")} icon={LayoutGrid}>
               手配表
             </ViewToggle>
-            <ViewToggle active={view === "member"} onClick={() => setView("member")} icon={Rows3}>
+            <ViewToggle active={view === "member"} onClick={() => changeView("member")} icon={Rows3}>
               ホワイトボード
             </ViewToggle>
           </div>
@@ -306,7 +418,12 @@ export function SchedulesClient({
         <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
           {view === "member" && (
             <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-1.5 text-xs text-slate-600">
-              <span>空いている枠を押すとその日の現場に割り当てできます。複数人を選んで一括割り当ても可能です。</span>
+              <span>
+                {canEdit
+                  ? "空いている枠を押すとその日の現場に割り当てできます。複数人を選んで一括割り当ても可能です。"
+                  : "人ごとの予定を表示しています(閲覧のみ)。"}
+              </span>
+              {canEdit && (
               <button
                 type="button"
                 disabled={selectedMembers.length === 0}
@@ -316,6 +433,7 @@ export function SchedulesClient({
                 <UserPlus className="h-3.5 w-3.5" />
                 一括割り当て{selectedMembers.length > 0 && `(${selectedMembers.length}名)`}
               </button>
+              )}
             </div>
           )}
           <div className="overflow-x-auto">
@@ -334,7 +452,7 @@ export function SchedulesClient({
                   {weekDates.map((d) => {
                     const dow = dayOfWeek(d);
                     const Weather = weatherIcon(d);
-                    const isToday = d === DEMO_TODAY;
+                    const isToday = d === today;
                     return (
                       <th
                         key={d}
@@ -404,7 +522,7 @@ export function SchedulesClient({
                           return (
                             <td
                               key={d}
-                              className={`border-b border-l border-slate-100 p-1 ${d === DEMO_TODAY ? "bg-blue-50/40" : ""}`}
+                              className={`border-b border-l border-slate-100 p-1 ${d === today ? "bg-blue-50/40" : ""}`}
                             >
                               {e ? (
                                 <EntryCard
@@ -415,6 +533,16 @@ export function SchedulesClient({
                                   conflict={conflictMap.has(e.id)}
                                   onOpen={() => setOpenEntryId(e.id)}
                                 />
+                              ) : canEdit ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setAddTarget({ projectId: p.id, date: d })}
+                                  aria-label={`${p.name} ${fmtMd(d)} に予定を追加`}
+                                  className="group flex h-[62px] w-full items-center justify-center rounded-md text-slate-300 hover:bg-blue-50 hover:text-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                >
+                                  <span className="group-hover:hidden group-focus-visible:hidden">—</span>
+                                  <Plus className="hidden h-4 w-4 group-hover:block group-focus-visible:block" aria-hidden />
+                                </button>
                               ) : (
                                 <div className="flex h-[62px] items-center justify-center text-slate-300" aria-label="予定なし">
                                   —
@@ -446,7 +574,7 @@ export function SchedulesClient({
                               aria-label={`${m.name} を選択`}
                               className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                             />
-                            <Avatar name={m.name} foreman={m.role === "職長"} />
+                            <Avatar name={m.name} foreman={m.isForeman} />
                             <span className="min-w-0">
                               <span className="block truncate text-[12px] font-semibold text-slate-900">{m.name}</span>
                               <span className="block truncate text-[10px] text-slate-500">
@@ -461,7 +589,7 @@ export function SchedulesClient({
                           return (
                             <td
                               key={d}
-                              className={`border-b border-l border-slate-100 p-1 ${d === DEMO_TODAY ? "bg-blue-50/40" : ""}`}
+                              className={`border-b border-l border-slate-100 p-1 ${d === today ? "bg-blue-50/40" : ""}`}
                             >
                               {list.length === 0 && !workDays.has(d) ? (
                                 <div className="flex h-[40px] items-center justify-center text-slate-300" aria-label="予定なし">
@@ -470,6 +598,7 @@ export function SchedulesClient({
                               ) : list.length === 0 ? (
                                 <button
                                   type="button"
+                                  disabled={!canEdit}
                                   onClick={() => setMemberCell({ memberId: m.id, date: d })}
                                   aria-label={`${m.name} ${fmtMd(d)} 空き。割り当てる`}
                                   className="flex h-[40px] w-full items-center justify-center rounded-md border border-dashed border-slate-200 text-[10px] text-slate-400 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -545,7 +674,13 @@ export function SchedulesClient({
 
         {/* 右: 本日 + 競合・課題 */}
         <aside className="flex flex-col gap-3">
-          <TodayCard entries={entries} projectById={projectById} onOpen={setOpenEntryId} />
+          <TodayCard
+            entries={entries}
+            today={today}
+            todayInWeek={weekDates.includes(today)}
+            projectById={projectById}
+            onOpen={setOpenEntryId}
+          />
 
           <section
             className={`rounded-lg border p-3 ${issueCount > 0 ? "border-rose-200 bg-rose-50/40" : "border-slate-200 bg-white"}`}
@@ -624,7 +759,15 @@ export function SchedulesClient({
               CSV出力
             </button>
           </div>
-          <p className="text-center text-[10px] text-slate-400">デモ表示:変更は画面内のみで保存されません</p>
+          <p className="text-center text-[10px] text-slate-400" aria-live="polite">
+            {mode === "demo"
+              ? "見本データを表示中:変更は画面内のみで保存されません"
+              : isSaving
+                ? "保存中…"
+                : canEdit
+                  ? "変更はすぐに保存されます"
+                  : "閲覧のみ(編集は現場リーダー以上)"}
+          </p>
         </aside>
       </div>
 
@@ -637,10 +780,28 @@ export function SchedulesClient({
           weekEntries={entries.filter((e) => e.date === openEntry.date)}
           projectById={projectById}
           conflictIds={conflictMap.get(openEntry.id) ?? new Set()}
+          canEdit={canEdit}
           onClose={() => setOpenEntryId(null)}
-          onAssign={(memberId) => dispatch({ type: "assign", entryId: openEntry.id, memberIds: [memberId] })}
-          onUnassign={(memberId) => dispatch({ type: "unassign", entryId: openEntry.id, memberId })}
-          onRequired={(count) => dispatch({ type: "setRequired", entryId: openEntry.id, count })}
+          onAssign={(memberId) =>
+            mutate({ type: "assign", entryId: openEntry.id, memberIds: [memberId] }, () =>
+              assignScheduleMembers({ entryId: openEntry.id, profileIds: [memberId] }),
+            )
+          }
+          onUnassign={(memberId) =>
+            mutate({ type: "unassign", entryId: openEntry.id, memberId }, () =>
+              unassignScheduleMember({ entryId: openEntry.id, profileId: memberId }),
+            )
+          }
+          onRequired={(count) =>
+            mutate({ type: "setRequired", entryId: openEntry.id, count }, () =>
+              setScheduleRequiredCount({ entryId: openEntry.id, count }),
+            )
+          }
+          onDelete={() => {
+            const id = openEntry.id;
+            setOpenEntryId(null);
+            mutate({ type: "delete", entryId: id }, () => deleteScheduleEntry({ entryId: id }));
+          }}
         />
       )}
 
@@ -654,7 +815,8 @@ export function SchedulesClient({
           projectById={projectById}
           onClose={() => setMemberCell(null)}
           onAssign={(entryId) => {
-            dispatch({ type: "assign", entryId, memberIds: [memberCell.memberId] });
+            const memberIds = [memberCell.memberId];
+            mutate({ type: "assign", entryId, memberIds }, () => assignScheduleMembers({ entryId, profileIds: memberIds }));
             setMemberCell(null);
           }}
         />
@@ -666,14 +828,43 @@ export function SchedulesClient({
           memberIds={selectedMembers}
           memberNames={selectedMembers.map((id) => memberById.get(id)?.name ?? id)}
           weekDates={weekDates}
-          initialDate={weekDates.includes(DEMO_TODAY) ? DEMO_TODAY : weekStart}
+          initialDate={weekDates.includes(today) ? today : weekStart}
           entries={entries}
           projectById={projectById}
           onClose={() => setBulkOpen(false)}
           onAssign={(entryId) => {
-            dispatch({ type: "assign", entryId, memberIds: selectedMembers });
+            const memberIds = selectedMembers;
+            mutate({ type: "assign", entryId, memberIds }, () => assignScheduleMembers({ entryId, profileIds: memberIds }));
             setSelectedMembers([]);
             setBulkOpen(false);
+          }}
+        />
+      )}
+
+      {addTarget && (
+        <AddEntryDialog
+          sites={sites}
+          members={members}
+          weekDates={weekDates}
+          initial={addTarget}
+          existing={entries}
+          onClose={() => setAddTarget(null)}
+          onCreate={(entry) => {
+            setAddTarget(null);
+            mutate({ type: "create", entry }, () =>
+              createScheduleEntry({
+                id: entry.id,
+                projectId: entry.projectId,
+                date: entry.date,
+                kind: entry.kind,
+                title: entry.title,
+                start: entry.start,
+                end: entry.end,
+                requiredCount: entry.requiredCount,
+                foremanId: entry.foremanId,
+                memo: entry.memo,
+              }),
+            );
           }}
         />
       )}
@@ -752,33 +943,40 @@ function EntryCard({
 
 function TodayCard({
   entries,
+  today,
+  todayInWeek,
   projectById,
   onOpen,
 }: {
   entries: ScheduleEntry[];
-  projectById: Map<string, ProjectRow>;
+  today: string;
+  /** 表示中の週に本日が含まれるか(DB モードでは表示中の週しか読み込まないため) */
+  todayInWeek: boolean;
+  projectById: Map<string, Site>;
   onOpen: (id: string) => void;
 }) {
-  const today = entries.filter((e) => e.date === DEMO_TODAY && isStaffable(e));
-  const people = new Set(today.flatMap((e) => e.memberIds)).size;
-  const missing = today.reduce((s, e) => s + Math.max(0, e.requiredCount - e.memberIds.length), 0);
+  const todays = entries.filter((e) => e.date === today && isStaffable(e));
+  const people = new Set(todays.flatMap((e) => e.memberIds)).size;
+  const missing = todays.reduce((s, e) => s + Math.max(0, e.requiredCount - e.memberIds.length), 0);
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-3" aria-labelledby="today-heading">
       <h2 id="today-heading" className="mb-2 text-sm font-semibold text-slate-900">
         本日のスケジュール
         <span className="ml-1 text-xs font-normal text-slate-500">
-          ({fmtMd(DEMO_TODAY)} {WEEKDAY[dayOfWeek(DEMO_TODAY)]})
+          ({fmtMd(today)} {WEEKDAY[dayOfWeek(today)]})
         </span>
       </h2>
       <div className="mb-3 grid grid-cols-3 divide-x divide-slate-100 rounded-md border border-slate-100 bg-slate-50 py-1.5 text-center">
-        <Stat label="稼働現場" value={today.length} unit="" />
+        <Stat label="稼働現場" value={todays.length} unit="" />
         <Stat label="稼働人員" value={people} unit="名" />
         <Stat label="不足人数" value={missing} unit="名" alert={missing > 0} />
       </div>
       <div className="mb-1 text-[11px] font-semibold text-slate-600">主な予定</div>
       <ul className="flex flex-col divide-y divide-slate-100">
-        {today.slice(0, 4).map((e) => {
+        {!todayInWeek && <li className="py-2 text-[11px] text-slate-400">表示中の週に本日は含まれません</li>}
+        {todayInWeek && todays.length === 0 && <li className="py-2 text-[11px] text-slate-400">本日の予定はありません</li>}
+        {todays.slice(0, 4).map((e) => {
           const meta = KIND_META[e.kind];
           const Icon = meta.icon;
           return (
@@ -858,7 +1056,7 @@ function BookingItem({
   booking: DoubleBooking;
   memberName: string;
   entries: ScheduleEntry[];
-  projectById: Map<string, ProjectRow>;
+  projectById: Map<string, Site>;
   onOpen: (id: string) => void;
 }) {
   return (
@@ -928,25 +1126,41 @@ function EntryDialog({
   weekEntries,
   projectById,
   conflictIds,
+  canEdit,
   onClose,
   onAssign,
   onUnassign,
   onRequired,
+  onDelete,
 }: {
   entry: ScheduleEntry;
-  project: ProjectRow | undefined;
+  project: Site | undefined;
   members: Member[];
   memberById: Map<string, Member>;
   /** 同じ日の全予定(他現場の割当状況を出すため) */
   weekEntries: ScheduleEntry[];
-  projectById: Map<string, ProjectRow>;
+  projectById: Map<string, Site>;
   conflictIds: Set<string>;
+  canEdit: boolean;
   onClose: () => void;
   onAssign: (memberId: string) => void;
   onUnassign: (memberId: string) => void;
   onRequired: (count: number) => void;
+  onDelete: () => void;
 }) {
   const [q, setQ] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // 数値の直接入力は確定(フォーカスが外れる / Enter)したときだけ保存する
+  const [draftCount, setDraftCount] = useState(String(entry.requiredCount));
+  useEffect(() => setDraftCount(String(entry.requiredCount)), [entry.requiredCount]);
+  const commitDraft = () => {
+    const n = Math.round(Number(draftCount));
+    if (Number.isFinite(n) && n >= 1 && n <= MAX_REQUIRED) {
+      if (n !== entry.requiredCount) onRequired(n);
+    } else {
+      setDraftCount(String(entry.requiredCount));
+    }
+  };
   const meta = KIND_META[entry.kind];
   const Icon = meta.icon;
   const missing = entry.requiredCount - entry.memberIds.length;
@@ -991,16 +1205,29 @@ function EntryDialog({
           <dd className="font-medium text-slate-800">{project?.name}</dd>
           <dt className="text-slate-500">職長</dt>
           <dd className="text-slate-800">{entry.foremanId ? memberById.get(entry.foremanId)?.name : "未設定"}</dd>
-          <dt className="text-slate-500">住所</dt>
-          <dd className="flex items-center gap-1 text-slate-800">
-            <MapPin className="h-3 w-3 text-slate-400" aria-hidden />
-            {project?.address}
-          </dd>
+          <dt className="text-slate-500">状態</dt>
+          <dd className="text-slate-800">{STATUS_LABEL[entry.status]}</dd>
+          {project?.address && (
+            <>
+              <dt className="text-slate-500">住所</dt>
+              <dd className="flex items-center gap-1 text-slate-800">
+                <MapPin className="h-3 w-3 text-slate-400" aria-hidden />
+                {project.address}
+              </dd>
+            </>
+          )}
+          {entry.memo && (
+            <>
+              <dt className="text-slate-500">メモ</dt>
+              <dd className="whitespace-pre-wrap text-slate-800">{entry.memo}</dd>
+            </>
+          )}
         </dl>
 
         {/* 必要人数 */}
         <div className="mt-3 flex items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
           <span className="text-xs font-semibold text-slate-700">必要人数</span>
+          {canEdit && (
           <div className="flex items-center gap-1">
             <IconButton label="必要人数を減らす" onClick={() => onRequired(entry.requiredCount - 1)} disabled={entry.requiredCount <= 1}>
               <Minus className="h-3.5 w-3.5" />
@@ -1009,10 +1236,11 @@ function EntryDialog({
               type="number"
               min={1}
               max={MAX_REQUIRED}
-              value={entry.requiredCount}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n) && n > 0) onRequired(n);
+              value={draftCount}
+              onChange={(e) => setDraftCount(e.target.value)}
+              onBlur={commitDraft}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitDraft();
               }}
               aria-label="必要人数"
               className="w-12 rounded border border-slate-300 bg-white px-1 py-1 text-center text-sm font-semibold focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -1022,6 +1250,8 @@ function EntryDialog({
             </IconButton>
             <span className="text-xs text-slate-600">名</span>
           </div>
+          )}
+          {!canEdit && <span className="text-sm font-semibold text-slate-800">{entry.requiredCount}名</span>}
           <span
             role="status"
             className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold ${
@@ -1057,6 +1287,7 @@ function EntryDialog({
                     </span>
                   )}
                 </span>
+                {canEdit && (
                 <button
                   type="button"
                   onClick={() => onUnassign(id)}
@@ -1065,12 +1296,15 @@ function EntryDialog({
                   <UserMinus className="h-3.5 w-3.5" aria-hidden />
                   外す
                 </button>
+                )}
               </li>
             );
           })}
         </ul>
 
         {/* 追加候補 */}
+        {canEdit && (
+        <>
         <div className="mb-1 mt-3 flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-slate-700">メンバーを追加</h3>
           <div className="relative">
@@ -1090,7 +1324,7 @@ function EntryDialog({
             const other = otherSite(m.id);
             return (
               <li key={m.id} className="flex items-center gap-2 rounded-md border border-slate-100 px-2 py-1">
-                <Avatar name={m.name} foreman={m.role === "職長"} />
+                <Avatar name={m.name} foreman={m.isForeman} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-xs text-slate-800">
                     {m.name}
@@ -1116,10 +1350,43 @@ function EntryDialog({
             );
           })}
         </ul>
+        </>
+        )}
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5">
-        <span className="text-[10px] text-slate-400">デモ表示のため、変更は保存されません</span>
+      <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-2.5">
+        {canEdit ? (
+          confirmDelete ? (
+            <span className="flex items-center gap-2 text-xs text-rose-700">
+              この予定と割り当てを削除しますか?
+              <button
+                type="button"
+                onClick={onDelete}
+                className="rounded-md bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-1"
+              >
+                削除する
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="rounded-md px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                やめる
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden />
+              予定を削除
+            </button>
+          )
+        ) : (
+          <span className="text-[10px] text-slate-400">閲覧のみ</span>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -1128,6 +1395,201 @@ function EntryDialog({
           閉じる
         </button>
       </div>
+    </Modal>
+  );
+}
+
+/* ============================================================
+   予定の追加ダイアログ
+   ============================================================ */
+
+const DEFAULT_TIMES: Record<EntryKind, [string, string]> = {
+  process: ["08:00", "17:00"],
+  fieldwork: ["08:00", "17:00"],
+  inspection: ["09:00", "12:00"],
+  meeting: ["14:00", "15:30"],
+  move: ["08:00", "12:00"],
+  off: ["", ""],
+};
+
+function AddEntryDialog({
+  sites,
+  members,
+  weekDates,
+  initial,
+  existing,
+  onClose,
+  onCreate,
+}: {
+  sites: Site[];
+  members: Member[];
+  weekDates: string[];
+  initial: { projectId: string; date: string };
+  existing: ScheduleEntry[];
+  onClose: () => void;
+  onCreate: (entry: ScheduleEntry) => void;
+}) {
+  const [projectId, setProjectId] = useState(initial.projectId);
+  const [date, setDate] = useState(initial.date);
+  const [kind, setKind] = useState<EntryKind>("fieldwork");
+  const [title, setTitle] = useState("");
+  const [start, setStart] = useState(DEFAULT_TIMES.fieldwork[0]);
+  const [end, setEnd] = useState(DEFAULT_TIMES.fieldwork[1]);
+  const [required, setRequired] = useState(3);
+  const [foremanId, setForemanId] = useState("");
+  const [memo, setMemo] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const duplicate = existing.some((e) => e.projectId === projectId && e.date === date);
+  const foremen = members.filter((m) => m.isForeman);
+
+  const changeKind = (k: EntryKind) => {
+    setKind(k);
+    setStart(DEFAULT_TIMES[k][0]);
+    setEnd(DEFAULT_TIMES[k][1]);
+    if (k === "off" && !title) setTitle("休工");
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!projectId) return setError("現場(案件)を選んでください。");
+    if (!title.trim()) return setError("工程名を入力してください。");
+    if (duplicate) return setError("この現場のこの日には、すでに予定があります。");
+    const isOff = kind === "off";
+    onCreate({
+      id: crypto.randomUUID(),
+      projectId,
+      date,
+      kind,
+      title: title.trim(),
+      start: isOff ? "" : start,
+      end: isOff ? "" : end,
+      requiredCount: isOff ? 0 : required,
+      foremanId: foremanId || null,
+      memberIds: foremanId && !isOff ? [foremanId] : [],
+      status: "planned",
+      memo: memo.trim(),
+    });
+  };
+
+  const field = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500";
+
+  return (
+    <Modal labelledBy="add-dialog-title" onClose={onClose}>
+      <form onSubmit={submit} noValidate>
+        <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3">
+          <CalendarPlus className="h-4 w-4 text-blue-600" aria-hidden />
+          <h2 id="add-dialog-title" className="flex-1 text-base font-semibold text-slate-900">
+            予定を追加
+          </h2>
+          <IconButton label="閉じる" onClick={onClose}>
+            <X className="h-4 w-4" />
+          </IconButton>
+        </div>
+        <div className="grid max-h-[70vh] grid-cols-2 gap-x-3 gap-y-2 overflow-y-auto px-4 py-3 text-xs">
+          <label className="col-span-2 flex flex-col gap-1">
+            <span className="font-semibold text-slate-700">現場(案件)</span>
+            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={field} required>
+              <option value="">選択してください</option>
+              {sites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold text-slate-700">日付</span>
+            <select value={date} onChange={(e) => setDate(e.target.value)} className={field}>
+              {weekDates.map((d) => (
+                <option key={d} value={d}>
+                  {fmtMd(d)}({WEEKDAY[dayOfWeek(d)]})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold text-slate-700">工程タイプ</span>
+            <select value={kind} onChange={(e) => changeKind(e.target.value as EntryKind)} className={field}>
+              {KIND_ORDER.map((k) => (
+                <option key={k} value={k}>
+                  {KIND_META[k].label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="col-span-2 flex flex-col gap-1">
+            <span className="font-semibold text-slate-700">工程名</span>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={100}
+              placeholder="例: 給水管布設"
+              className={field}
+              required
+            />
+          </label>
+          {kind !== "off" && (
+            <>
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-slate-700">開始</span>
+                <input type="time" value={start} onChange={(e) => setStart(e.target.value)} className={field} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-slate-700">終了</span>
+                <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} className={field} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-slate-700">必要人数</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={MAX_REQUIRED}
+                  value={required}
+                  onChange={(e) => setRequired(Math.max(1, Math.min(MAX_REQUIRED, Number(e.target.value) || 1)))}
+                  className={field}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-slate-700">職長</span>
+                <select value={foremanId} onChange={(e) => setForemanId(e.target.value)} className={field}>
+                  <option value="">未設定</option>
+                  {foremen.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          <label className="col-span-2 flex flex-col gap-1">
+            <span className="font-semibold text-slate-700">メモ(任意)</span>
+            <textarea value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={2000} rows={2} className={field} />
+          </label>
+          {(error || duplicate) && (
+            <p role="alert" className="col-span-2 text-rose-700">
+              {error ?? "この現場のこの日には、すでに予定があります。"}
+            </p>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-4 py-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            キャンセル
+          </button>
+          <button
+            type="submit"
+            disabled={duplicate}
+            className="rounded-md bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
+          >
+            追加する
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }
@@ -1153,7 +1615,7 @@ function AssignDialog({
   weekDates: string[];
   initialDate: string;
   entries: ScheduleEntry[];
-  projectById: Map<string, ProjectRow>;
+  projectById: Map<string, Site>;
   onClose: () => void;
   onAssign: (entryId: string) => void;
 }) {
@@ -1234,12 +1696,14 @@ function Modal({ labelledBy, onClose, children }: { labelledBy: string; onClose:
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>("button, input")?.focus();
+    ref.current?.querySelector<HTMLElement>("select, input, textarea, button")?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
       if (e.key === "Tab" && ref.current) {
         // フォーカスをダイアログ内に閉じ込める
-        const items = ref.current.querySelectorAll<HTMLElement>("button:not([disabled]), input");
+        const items = ref.current.querySelectorAll<HTMLElement>(
+          "button:not([disabled]), input, select, textarea",
+        );
         const first = items[0];
         const last = items[items.length - 1];
         if (e.shiftKey && document.activeElement === first) {

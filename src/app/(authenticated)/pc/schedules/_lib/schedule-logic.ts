@@ -9,7 +9,7 @@
  * サーバー側の検証(保存前チェック)に流用できるよう分離している。
  */
 
-import type { ScheduleEntry } from "../_data/mock-schedules";
+import { MAX_REQUIRED_COUNT, type ScheduleEntry } from "@/features/schedules/types";
 
 /* ============================================================
    検出
@@ -107,14 +107,26 @@ export function entriesByMemberDay(entries: ScheduleEntry[]): Map<string, Schedu
    編集(reducer)
    ============================================================ */
 
-export const MAX_REQUIRED = 20;
+export const MAX_REQUIRED = MAX_REQUIRED_COUNT;
 
 export type ScheduleAction =
+  | { type: "reset"; entries: ScheduleEntry[] }
+  | { type: "create"; entry: ScheduleEntry }
+  | { type: "delete"; entryId: string }
   | { type: "assign"; entryId: string; memberIds: string[] }
   | { type: "unassign"; entryId: string; memberId: string }
   | { type: "setRequired"; entryId: string; count: number };
 
 export function scheduleReducer(state: ScheduleEntry[], action: ScheduleAction): ScheduleEntry[] {
+  if (action.type === "reset") return action.entries;
+  if (action.type === "create") {
+    // 冪等: 同じ ID・同じ現場×日がすでにあれば追加しない(DB の unique 制約と同じ扱い)
+    const exists = state.some(
+      (e) => e.id === action.entry.id || (e.projectId === action.entry.projectId && e.date === action.entry.date),
+    );
+    return exists ? state : [...state, action.entry];
+  }
+  if (action.type === "delete") return state.filter((e) => e.id !== action.entryId);
   return state.map((e) => {
     if (e.id !== action.entryId || !isStaffable(e)) return e;
     switch (action.type) {
@@ -124,13 +136,10 @@ export function scheduleReducer(state: ScheduleEntry[], action: ScheduleAction):
         return add.length === 0 ? e : { ...e, memberIds: [...e.memberIds, ...add] };
       }
       case "unassign":
-        return {
-          ...e,
-          memberIds: e.memberIds.filter((m) => m !== action.memberId),
-          foremanId: e.foremanId === action.memberId ? null : e.foremanId,
-        };
+        // 職長(foremanId)は予定の属性なので、割り当てを外しても変えない(DB と同じ)
+        return { ...e, memberIds: e.memberIds.filter((m) => m !== action.memberId) };
       case "setRequired": {
-        const count = Math.max(1, Math.min(MAX_REQUIRED, Math.round(action.count)));
+        const count = Math.max(0, Math.min(MAX_REQUIRED_COUNT, Math.round(action.count)));
         return count === e.requiredCount ? e : { ...e, requiredCount: count };
       }
     }

@@ -12,42 +12,9 @@
  */
 
 import type { ProjectRow } from "../../projects/_data/mock-projects";
+import type { EntryKind, Member, ScheduleEntry, Site } from "@/features/schedules/types";
 
-/* ============================================================
-   型
-   ============================================================ */
-
-export type MemberRole = "職長" | "配管工" | "見習い";
-
-export type Member = {
-  id: string;
-  name: string;
-  role: MemberRole;
-  /** 所属(班)。表示・絞り込み用 */
-  team: string;
-};
-
-/** 予定の種別(参照画像の「工程タイプ」凡例に対応) */
-export type EntryKind = "process" | "fieldwork" | "inspection" | "meeting" | "move" | "off";
-
-export type ScheduleEntry = {
-  id: string;
-  projectId: string;
-  /** YYYY-MM-DD */
-  date: string;
-  kind: EntryKind;
-  title: string;
-  /** HH:mm */
-  start: string;
-  /** HH:mm */
-  end: string;
-  /** 必要人数(職長含む)。休工は 0 */
-  requiredCount: number;
-  /** 職長(現場責任者)のメンバー ID */
-  foremanId: string | null;
-  /** 割り当てメンバー ID(職長含む) */
-  memberIds: string[];
-};
+type MemberRole = "職長" | "配管工" | "見習い";
 
 /* ============================================================
    メンバー(職長 7 名 + 作業員 19 名 + 応援 3 名)
@@ -120,15 +87,15 @@ const TEAM_PLAN: Record<string, { team: string; foreman: [string, string]; worke
 
 /** どの現場にも固定されていない応援要員 */
 const FLOATERS: Member[] = [
-  { id: "m-nakamura", name: "中村 啓介", role: "職長", team: "応援" },
-  { id: "m-morita", name: "森田 健", role: "配管工", team: "応援" },
-  { id: "m-yamada", name: "山田 太郎", role: "見習い", team: "応援" },
+  { id: "m-nakamura", name: "中村 啓介", role: "職長", team: "応援", isForeman: true },
+  { id: "m-morita", name: "森田 健", role: "配管工", team: "応援", isForeman: false },
+  { id: "m-yamada", name: "山田 太郎", role: "見習い", team: "応援", isForeman: false },
 ];
 
 export const MOCK_MEMBERS: Member[] = [
   ...Object.values(TEAM_PLAN).flatMap((t) => [
-    { id: t.foreman[0], name: t.foreman[1], role: "職長" as const, team: t.team },
-    ...t.workers.map(([id, name, role]) => ({ id, name, role, team: t.team })),
+    { id: t.foreman[0], name: t.foreman[1], role: "職長", team: t.team, isForeman: true },
+    ...t.workers.map(([id, name, role]) => ({ id, name, role, team: t.team, isForeman: false })),
   ]),
   ...FLOATERS,
 ];
@@ -175,6 +142,7 @@ export function buildMockEntries(projects: ProjectRow[]): ScheduleEntry[] {
         entries.push({
           id, projectId: p.id, date, kind: "off", title: "休工",
           start: "", end: "", requiredCount: 0, foremanId: null, memberIds: [],
+          status: "planned", memo: "",
         });
         return;
       }
@@ -209,6 +177,8 @@ export function buildMockEntries(projects: ProjectRow[]): ScheduleEntry[] {
         requiredCount: required,
         foremanId: plan.foreman[0],
         memberIds: teamIds.slice(0, required),
+        status: date < DEMO_TODAY ? "done" : "planned",
+        memo: "",
       });
     });
   }
@@ -237,6 +207,17 @@ function applyDemoScenarios(entries: ScheduleEntry[]) {
   edit("e-p10-2026-05-28", (e) => { e.requiredCount += 1; e.memberIds.push("m-ono"); });
   // 重複: 菊地 剛(石巻班)を 5/26 に気仙沼にも入れている
   edit("e-p7-2026-05-26", (e) => { e.requiredCount += 1; e.memberIds.push("m-kikuchi"); });
+}
+
+/** 見本の案件(MOCK_PROJECTS)を手配表の行に変換 */
+export function toMockSites(projects: ProjectRow[]): Site[] {
+  return projects.map((p) => ({
+    id: p.id,
+    name: p.name,
+    address: p.address,
+    workType: p.workType,
+    leader: p.leader,
+  }));
 }
 
 /* ============================================================

@@ -1,9 +1,20 @@
 import { requireSession } from "@/server/auth/session";
-import { SchedulesClient } from "./SchedulesClient";
+import { loadScheduleWeek } from "@/features/schedules/queries";
+import { SchedulesClient, type ViewMode } from "./SchedulesClient";
 import { MOCK_PROJECTS } from "../projects/_data/mock-projects";
-import { buildMockEntries, MOCK_MEMBERS } from "./_data/mock-schedules";
+import {
+  addDays,
+  buildMockEntries,
+  DEMO_TODAY,
+  DEMO_WEEK_START,
+  MOCK_MEMBERS,
+  toMockSites,
+} from "./_data/mock-schedules";
 
 export const dynamic = "force-dynamic";
+
+/** 手配表を編集できるロール(Server Action・RLS と同じ条件) */
+const EDIT_ROLES = ["leader", "office", "ceo", "system"];
 
 /**
  * スケジュール画面(PC desktop 版)= 手配表 + ホワイトボード。
@@ -13,26 +24,69 @@ export const dynamic = "force-dynamic";
  *  - 中央: 現場 × 日(手配表)/ 人 × 日(ホワイトボード)
  *  - 右:   本日のスケジュール + 未解決の競合・課題(人員不足 / ダブルブッキング)
  *
- * 各予定は必要人数と割当メンバーを持ち、予定を押すと入れ替え・必要人数変更ができる。
+ * データ:
+ *  - schedule_entries / schedule_assignments(migration 0014)があれば、そこから 1 週間分を読み込み、
+ *    編集は src/features/schedules/actions.ts の Server Action で保存する(mode = "live")
+ *  - テーブル未作成の環境では見本データで表示する(mode = "demo"、画面内のみ・保存なし)
  *
- * TODO(P13-SCH-data): members / schedule_entries / schedule_assignments テーブルから取得し、
- * 編集は Server Action(tenant_id スコープ + 保存前に schedule-logic で検証)で永続化する。
- * 現状は mock(画面内 state のみ、保存されない)。
+ * URL: ?week=YYYY-MM-DD(その週の月曜に丸める)&view=member(ホワイトボード)
  */
 export default async function SchedulesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; week?: string }>;
 }) {
-  await requireSession();
-  const { view } = await searchParams;
+  const session = await requireSession();
+  const { view, week } = await searchParams;
+  const initialView: ViewMode = view === "member" ? "member" : "site";
+  const canEdit = EDIT_ROLES.includes(session.role);
 
+  // 日本時間の今日(Vercel は UTC で動くため timeZone を明示)
+  const todayJst = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
+  const requestedWeek = parseWeek(week);
+
+  const liveWeekStart = requestedWeek ?? mondayOf(todayJst);
+  const live = await loadScheduleWeek(session, liveWeekStart, addDays(liveWeekStart, 6));
+
+  if (live) {
+    return (
+      <SchedulesClient
+        mode="live"
+        canEdit={canEdit}
+        weekStart={liveWeekStart}
+        today={todayJst}
+        sites={live.sites}
+        members={live.members}
+        initialEntries={live.entries}
+        initialView={initialView}
+      />
+    );
+  }
+
+  // テーブル未作成 → 見本データ(デモ週)
   return (
     <SchedulesClient
-      projects={MOCK_PROJECTS}
+      mode="demo"
+      canEdit
+      weekStart={requestedWeek ?? DEMO_WEEK_START}
+      today={DEMO_TODAY}
+      sites={toMockSites(MOCK_PROJECTS)}
       members={MOCK_MEMBERS}
       initialEntries={buildMockEntries(MOCK_PROJECTS)}
-      initialView={view === "member" ? "member" : "site"}
+      initialView={initialView}
     />
   );
+}
+
+/** ?week= を検証し、その週の月曜(YYYY-MM-DD)に丸める。不正なら null */
+function parseWeek(value: string | undefined): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const d = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  return mondayOf(value);
+}
+
+function mondayOf(ymd: string): string {
+  const dow = new Date(`${ymd}T00:00:00`).getDay(); // 0=日
+  return addDays(ymd, dow === 0 ? -6 : 1 - dow);
 }
