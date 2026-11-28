@@ -13,6 +13,7 @@ import {
   type Lane,
   type TodoItem,
 } from "../../_lib/board-logic";
+import { blockingEntries, timesOverlap } from "../../_lib/schedule-logic";
 import { ConflictPipes, tokenKey, type PipeConflict } from "./ConflictPipes";
 import { HowToDialog } from "./HowToDialog";
 import styles from "./board.module.css";
@@ -40,8 +41,8 @@ export type PlacementBoardProps = {
   weekEntries: ScheduleEntry[];
   onAssign: (entryId: string, memberId: string) => void;
   onUnassign: (entryId: string, memberId: string) => void;
-  /** 現場から現場へ移す(入れる → 外す) */
-  onMove: (memberId: string, fromEntryId: string, toEntryId: string) => void;
+  /** 現場へ移す: toEntryId に入れ、removeEntryIds(元の現場・時間帯が重なる現場)から外す */
+  onTransfer: (memberId: string, toEntryId: string, removeEntryIds: string[]) => void;
   /** 競合の解消: keepEntryId だけに残し、removeEntryIds から外す */
   onKeepOnly: (memberId: string, keepEntryId: string, removeEntryIds: string[]) => void;
   /** 予定の詳細(必要人数の変更・削除)を開く */
@@ -73,12 +74,19 @@ export function PlacementBoard({
   weekEntries,
   onAssign,
   onUnassign,
-  onMove,
+  onTransfer,
   onKeepOnly,
   onOpenEntry,
   onAddEntry,
 }: PlacementBoardProps) {
   const [picked, setPicked] = useState<Picked | null>(null);
+  /** 時間帯が重なる現場に入っている人を置こうとしたときの確認(移す / やめる) */
+  const [pendingMove, setPendingMove] = useState<{
+    memberId: string;
+    fromEntryId: string | null;
+    toEntryId: string;
+    blockerIds: string[];
+  } | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [howTo, setHowTo] = useState<{ open: boolean; firstTime: boolean }>({ open: false, firstTime: false });
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
@@ -140,12 +148,31 @@ export function PlacementBoard({
   const nameOf = (memberId: string) => memberById.get(memberId)?.name ?? "(登録のない人)";
 
   /* ---------- 操作 ---------- */
+  const entryById = useMemo(() => new Map(dayEntries.map((e) => [e.id, e])), [dayEntries]);
+
+  /** 実際に配置する。removeEntryIds があれば、そこから外して移す */
+  const commitPlace = (memberId: string, toEntryId: string, removeEntryIds: string[]) => {
+    if (removeEntryIds.length > 0) onTransfer(memberId, toEntryId, removeEntryIds);
+    else onAssign(toEntryId, memberId);
+    notify(
+      `${nameOf(memberId)}さんを ${siteNameByEntry.get(toEntryId) ?? "現場"} に${removeEntryIds.length > 0 ? "移しました" : "配置しました"}`,
+    );
+  };
   const placeInto = (memberId: string, fromEntryId: string | null, toEntryId: string) => {
     setPicked(null);
     if (fromEntryId === toEntryId) return;
-    if (fromEntryId) onMove(memberId, fromEntryId, toEntryId);
-    else onAssign(toEntryId, memberId);
-    notify(`${nameOf(memberId)}さんを ${siteNameByEntry.get(toEntryId) ?? "現場"} に配置しました`);
+    const target = entryById.get(toEntryId);
+    if (!target) return;
+    // 同じ人を、時間帯の重なる 2 つの現場に入れることはできない。
+    // 元の現場以外に重なる現場があれば、黙って二重にせず「移しますか?」と確認する
+    const blockerIds = blockingEntries(memberId, target, dayEntries)
+      .map((e) => e.id)
+      .filter((id) => id !== fromEntryId);
+    if (blockerIds.length > 0) {
+      setPendingMove({ memberId, fromEntryId, toEntryId, blockerIds });
+      return;
+    }
+    commitPlace(memberId, toEntryId, fromEntryId ? [fromEntryId] : []);
   };
   const backToTray = (memberId: string, fromEntryId: string | null) => {
     setPicked(null);
@@ -215,8 +242,12 @@ export function PlacementBoard({
   const renderToken = (memberId: string, fromEntryId: string | null) => {
     const member = memberById.get(memberId);
     const name = member?.name ?? "(登録のない人)";
-    const others = fromEntryId
-      ? (byMember.get(memberId) ?? []).filter((e) => e.id !== fromEntryId).map((e) => siteNameByEntry.get(e.id) ?? "別の現場")
+    // 競合 = 時間帯が重なる別の現場にも入っている(午前・午後で分かれている掛け持ちは競合ではない)
+    const here = fromEntryId ? entryById.get(fromEntryId) : undefined;
+    const others = here
+      ? (byMember.get(memberId) ?? [])
+          .filter((e) => e.id !== here.id && timesOverlap(e, here))
+          .map((e) => siteNameByEntry.get(e.id) ?? "別の現場")
       : [];
     const isDup = others.length > 0;
     const isPicked = picked?.memberId === memberId && picked.fromEntryId === fromEntryId;
@@ -535,6 +566,29 @@ export function PlacementBoard({
         {toast?.text}
       </div>
 
+      <ConfirmMoveDialog
+        open={!!pendingMove}
+        fontClassName={scheduleFont.className}
+        memberName={pendingMove ? nameOf(pendingMove.memberId) : ""}
+        fromNames={
+          pendingMove
+            ? pendingMove.blockerIds.map((id) => {
+                const e = entryById.get(id);
+                const time = e && e.start && e.end ? `(${e.start}〜${e.end})` : "";
+                return `${siteNameByEntry.get(id) ?? "別の現場"}${time}`;
+              })
+            : []
+        }
+        toName={pendingMove ? siteNameByEntry.get(pendingMove.toEntryId) ?? "現場" : ""}
+        onCancel={() => setPendingMove(null)}
+        onConfirm={() => {
+          if (!pendingMove) return;
+          const { memberId, fromEntryId, toEntryId, blockerIds } = pendingMove;
+          setPendingMove(null);
+          commitPlace(memberId, toEntryId, [...(fromEntryId ? [fromEntryId] : []), ...blockerIds]);
+        }}
+      />
+
       <HowToDialog
         open={howTo.open}
         firstTime={howTo.firstTime}
@@ -542,6 +596,63 @@ export function PlacementBoard({
         onClose={() => setHowTo((prev) => ({ ...prev, open: false }))}
       />
     </section>
+  );
+}
+
+/* ============================================================
+   競合になる配置の確認(移す / やめる)
+   ============================================================ */
+
+function ConfirmMoveDialog({
+  open,
+  fontClassName,
+  memberName,
+  fromNames,
+  toName,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  fontClassName: string;
+  memberName: string;
+  /** いま入っている、時間帯が重なる現場 */
+  fromNames: string[];
+  toName: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className={`${styles.coach} ${fontClassName}`}
+      aria-labelledby="board-confirm-title"
+      onClose={onCancel}
+    >
+      <div className={styles.coachBody}>
+        <h2 id="board-confirm-title">{memberName}さんは、同じ時間帯に別の現場に入っています</h2>
+        <p className={styles.coachLead}>
+          同じ人を、時間帯の重なる 2 つの現場には配置できません。
+          <br />
+          <strong>{fromNames.join("、")}</strong> から外して、<strong>{toName}</strong> に移しますか?
+        </p>
+        <div className={styles.confirmActs}>
+          <button type="button" className={styles.coachCancel} onClick={onCancel}>
+            やめる
+          </button>
+          <button type="button" className={styles.coachGo} onClick={onConfirm} autoFocus>
+            移す
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 

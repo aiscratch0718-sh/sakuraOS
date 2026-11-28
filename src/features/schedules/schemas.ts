@@ -57,4 +57,11 @@ export const UnassignSchema = z.object({
   profileId: uuid,
 });
 
+/** 人を移す: toEntryId に入れ、fromEntryIds(元の現場・時間帯が重なる現場)から外す */
+export const TransferSchema = z.object({
+  profileId: uuid,
+  toEntryId: uuid,
+  fromEntryIds: z.array(uuid).min(1).max(10),
+});
+
 export type ScheduleActionResult = { ok: true } | { ok: false; error: string };

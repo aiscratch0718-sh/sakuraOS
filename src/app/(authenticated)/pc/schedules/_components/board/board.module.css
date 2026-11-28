@@ -830,6 +830,31 @@ button.slotExtra:hover {
   font-weight: 900;
   cursor: pointer;
 }
+.confirmActs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 4px;
+}
+.confirmActs .coachGo {
+  margin-top: 0;
+}
+.coachCancel {
+  min-height: 48px;
+  border: 1px solid #cfcfcf;
+  border-radius: 10px;
+  background: #fff;
+  color: #1b1b1b;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.coachCancel:hover {
+  background: #f5f6f5;
+}
+.coachLead strong {
+  color: #1b1b1b;
+}
 .coachGo:hover {
   background: #006c51;
 }

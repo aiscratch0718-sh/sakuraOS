@@ -54,17 +54,20 @@ import {
   createScheduleEntriesForPeriod,
   deleteScheduleEntry,
   setScheduleRequiredCount,
+  transferScheduleMember,
   unassignScheduleMember,
 } from "@/features/schedules/actions";
 import { MAX_PERIOD_DAYS } from "@/features/schedules/types";
 import type { ScheduleActionResult } from "@/features/schedules/schemas";
 import {
+  blockingEntries,
   conflictMembersByEntry,
   entriesByMemberDay,
   findDoubleBookings,
   findShortages,
   isStaffable,
   MAX_REQUIRED,
+  overlappingEntries,
   scheduleReducer,
   type DoubleBooking,
   type ScheduleAction,
@@ -177,6 +180,19 @@ export function SchedulesClient({
       }
     });
   };
+
+  /**
+   * 人を移す: toEntryId に入れ、removeEntryIds(元の現場・時間帯が重なる現場)から外す。
+   * 保存は「入れる → 外す」の順(途中で失敗しても人が消えない)。競合の確認もサーバー側で行う
+   */
+  const transferMember = (memberId: string, toEntryId: string, removeEntryIds: string[]) =>
+    mutate(
+      [
+        { type: "assign", entryId: toEntryId, memberIds: [memberId] },
+        ...removeEntryIds.map((entryId) => ({ type: "unassign" as const, entryId, memberId })),
+      ],
+      () => transferScheduleMember({ profileId: memberId, toEntryId, fromEntryIds: removeEntryIds }),
+    );
 
   const [view, setView] = useState<ViewMode>(initialView);
   // カレンダーとの行き来はサーバーから読み直すので、届いた表示に合わせ直す
@@ -530,20 +546,7 @@ export function SchedulesClient({
           onUnassign={(entryId, memberId) =>
             mutate({ type: "unassign", entryId, memberId }, () => unassignScheduleMember({ entryId, profileId: memberId }))
           }
-          onMove={(memberId, fromEntryId, toEntryId) =>
-            // 「入れる → 外す」の順。途中で失敗しても人が消えず、競合として画面に残る
-            mutate(
-              [
-                { type: "assign", entryId: toEntryId, memberIds: [memberId] },
-                { type: "unassign", entryId: fromEntryId, memberId },
-              ],
-              async () => {
-                const added = await assignScheduleMembers({ entryId: toEntryId, profileIds: [memberId] });
-                if (!added.ok) return added;
-                return unassignScheduleMember({ entryId: fromEntryId, profileId: memberId });
-              },
-            )
-          }
+          onTransfer={transferMember}
           onKeepOnly={(memberId, _keepEntryId, removeEntryIds) =>
             mutate(
               removeEntryIds.map((entryId) => ({ type: "unassign" as const, entryId, memberId })),
@@ -741,7 +744,7 @@ export function SchedulesClient({
                         </th>
                         {weekDates.map((d) => {
                           const list = memberDayIndex.get(`${m.id}|${d}`) ?? [];
-                          const dup = list.length > 1;
+                          const dup = overlappingEntries(list).length > 1;
                           return (
                             <td
                               key={d}
@@ -960,6 +963,7 @@ export function SchedulesClient({
               unassignScheduleMember({ entryId: openEntry.id, profileId: memberId }),
             )
           }
+          onTransfer={(memberId, removeEntryIds) => transferMember(memberId, openEntry.id, removeEntryIds)}
           onRequired={(count) =>
             mutate({ type: "setRequired", entryId: openEntry.id, count }, () =>
               setScheduleRequiredCount({ entryId: openEntry.id, count }),
@@ -1313,6 +1317,7 @@ function EntryDialog({
   onClose,
   onAssign,
   onUnassign,
+  onTransfer,
   onRequired,
   onDelete,
 }: {
@@ -1328,6 +1333,8 @@ function EntryDialog({
   onClose: () => void;
   onAssign: (memberId: string) => void;
   onUnassign: (memberId: string) => void;
+  /** 時間帯が重なる別の現場から外して、この予定へ移す */
+  onTransfer: (memberId: string, removeEntryIds: string[]) => void;
   onRequired: (count: number) => void;
   onDelete: () => void;
 }) {
@@ -1352,13 +1359,15 @@ function EntryDialog({
   /** その日、ほかの現場に入っているか */
   const otherSite = (memberId: string) =>
     weekEntries.find((e) => e.id !== entry.id && isStaffable(e) && e.memberIds.includes(memberId));
+  /** この予定と時間帯が重なる現場(入れるには、そこから外して「移す」必要がある) */
+  const blockers = (memberId: string) => blockingEntries(memberId, entry, weekEntries);
 
   const candidates = members
     .filter((m) => !entry.memberIds.includes(m.id))
     .filter((m) => !q || `${m.name}${m.team}${m.role}`.includes(q))
     .sort((a, b) => rank(a) - rank(b));
   function rank(m: Member) {
-    const busy = otherSite(m.id) ? 2 : 0;
+    const busy = blockers(m.id).length > 0 ? 2 : otherSite(m.id) ? 1 : 0;
     const sameTeam = m.team === team ? 0 : 1;
     return busy + sameTeam;
   }
@@ -1505,6 +1514,7 @@ function EntryDialog({
         <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
           {candidates.map((m) => {
             const other = otherSite(m.id);
+            const blocked = blockers(m.id);
             return (
               <li key={m.id} className="flex items-center gap-2 rounded-lg border border-[#ededed] px-2 py-1">
                 <Avatar name={m.name} foreman={m.isForeman} />
@@ -1515,20 +1525,38 @@ function EntryDialog({
                       {m.role}・{m.team}
                     </span>
                   </span>
-                  {other ? (
-                    <span className="text-[11px] text-[#9a4f00]">この日は「{shortName(projectById.get(other.projectId)?.name ?? "")}」</span>
+                  {blocked.length > 0 ? (
+                    <span className="text-[11px] text-[#9a4f00]">
+                      同じ時間帯に「{shortName(projectById.get(blocked[0]!.projectId)?.name ?? "")}」に入っています
+                    </span>
+                  ) : other ? (
+                    <span className="text-[11px] text-[#5e5e5e]">
+                      この日は「{shortName(projectById.get(other.projectId)?.name ?? "")}」にも入っています(時間帯は別)
+                    </span>
                   ) : (
                     <span className="text-[11px] text-[#1a6b3c]">この日は空き</span>
                   )}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onAssign(m.id)}
-                  className="inline-flex items-center gap-1 rounded bg-[#008767] px-2 py-1 text-xs font-semibold text-white hover:bg-[#006c51] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
-                >
-                  <UserPlus className="h-3.5 w-3.5" aria-hidden />
-                  入れる
-                </button>
+                {blocked.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onTransfer(m.id, blocked.map((e) => e.id))}
+                    aria-label={`${m.name} を、いまの現場から外してこの予定に移す`}
+                    className="inline-flex items-center gap-1 rounded border border-[#9a4f00] bg-white px-2 py-1 text-xs font-semibold text-[#9a4f00] hover:bg-[#fff1dd] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden />
+                    移す
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onAssign(m.id)}
+                    className="inline-flex items-center gap-1 rounded bg-[#008767] px-2 py-1 text-xs font-semibold text-white hover:bg-[#006c51] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden />
+                    入れる
+                  </button>
+                )}
               </li>
             );
           })}
@@ -1921,11 +1949,15 @@ function AssignDialog({
             const Icon = meta.icon;
             const already = memberIds.every((m) => e.memberIds.includes(m));
             const missing = e.requiredCount - e.memberIds.length;
+            // 同じ時間帯に別の現場へ入っている人がいる現場には、割り当てできない
+            const blocked = memberIds.filter(
+              (m) => !e.memberIds.includes(m) && blockingEntries(m, e, entries).length > 0,
+            ).length;
             return (
               <li key={e.id}>
                 <button
                   type="button"
-                  disabled={already}
+                  disabled={already || blocked > 0}
                   onClick={() => onAssign(e.id)}
                   className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${meta.card}`}
                 >
@@ -1937,6 +1969,11 @@ function AssignDialog({
                     <span className="block text-[11px] text-[#5e5e5e]">
                       {e.title} {e.start}-{e.end}
                     </span>
+                    {blocked > 0 && (
+                      <span className="block text-[11px] font-semibold text-[#9a4f00]">
+                        同じ時間帯に別の現場へ入っている人が {blocked}名いるため、割り当てできません
+                      </span>
+                    )}
                   </span>
                   <span className={`rounded-full px-1.5 text-[11px] font-semibold ${missing > 0 ? "bg-[#c62828] text-white" : "bg-white text-[#5e5e5e]"}`}>
                     {already ? "割当済" : missing > 0 ? `${missing}名不足` : `${e.memberIds.length}/${e.requiredCount}名`}

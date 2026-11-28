@@ -9,7 +9,9 @@
  * - 冪等: 予定はクライアント採番 ID で upsert(ignoreDuplicates)、割り当ては (entry_id, profile_id) で
  *   on conflict do nothing、解除・削除・人数変更は何度実行しても同じ結果
  * - 各操作は 1 文の SQL で完結するためトランザクション不要(一括割り当ても 1 回の insert)
- * - 同じ人の同日複数現場は禁止しない(警告のみ。2026-11-28 決定)
+ * - 同じ人を、時間帯の重なる 2 つの現場には入れない(2026-11-28 畠中様決定。当初の「警告のみ」から変更)。
+ *   午前・午後のように時間帯が分かれていれば同じ日の掛け持ちは可。割り当ての前に findBusyProfiles で確認する。
+ *   ※ 確認と保存は別の文なので、同時に 2 人が操作した場合まで完全には防げない(DB の制約は未設定)
  * - 監査ログは既存の各 action と同じく操作後に audit_log へ記録
  */
 
@@ -22,6 +24,7 @@ import {
   CreatePeriodSchema,
   EntryIdSchema,
   SetRequiredSchema,
+  TransferSchema,
   UnassignSchema,
   type ScheduleActionResult,
 } from "./schemas";
@@ -41,6 +44,94 @@ function fail(message: string, detail?: { message?: string } | null): ScheduleAc
   if (detail?.message) console.error(`[schedules] ${message}: ${detail.message}`);
   return { ok: false, error: message };
 }
+
+type Slot = { id: string; date: string; start: string | null; end: string | null };
+
+const hhmm = (t: string | null | undefined) => (t ? t.slice(0, 5) : null);
+
+/** 時刻が入っていない予定(終日)は、その日のどの予定とも重なるものとして扱う */
+function slotsOverlap(a: Slot, b: Slot): boolean {
+  if (!a.start || !a.end || !b.start || !b.end) return true;
+  return a.start < b.end && b.start < a.end;
+}
+
+/**
+ * targets の予定に入れると、時間帯が重なってしまう人を調べる。
+ * 戻り値: `${profileId}|${targetId}` の集合(その人を、その予定には入れられない)。
+ * ignoreEntryIds は「これから外す予定」(移すとき)。確認に失敗したら null(= 安全側で保存しない)。
+ */
+async function findBusyProfiles(
+  tenantId: string,
+  profileIds: string[],
+  targets: Slot[],
+  ignoreEntryIds: string[] = [],
+): Promise<Set<string> | null> {
+  const busy = new Set<string>();
+  if (profileIds.length === 0 || targets.length === 0) return busy;
+  const supabase = await createClient();
+  const dates = Array.from(new Set(targets.map((t) => t.date)));
+
+  const sameDay = await supabase
+    .from("schedule_entries")
+    .select("id, work_date, start_time, end_time")
+    .eq("tenant_id", tenantId)
+    .in("work_date", dates)
+    .neq("kind", "off");
+  if (sameDay.error) return null;
+  const ignore = new Set(ignoreEntryIds);
+  const others = new Map<string, Slot>();
+  for (const row of sameDay.data ?? []) {
+    if (ignore.has(row.id as string)) continue;
+    others.set(row.id as string, {
+      id: row.id as string,
+      date: row.work_date as string,
+      start: hhmm(row.start_time as string | null),
+      end: hhmm(row.end_time as string | null),
+    });
+  }
+  if (others.size === 0) return busy;
+
+  const assigned = await supabase
+    .from("schedule_assignments")
+    .select("entry_id, profile_id")
+    .eq("tenant_id", tenantId)
+    .in("profile_id", profileIds)
+    .in("entry_id", Array.from(others.keys()));
+  if (assigned.error) return null;
+
+  for (const row of assigned.data ?? []) {
+    const other = others.get(row.entry_id as string);
+    if (!other) continue;
+    for (const target of targets) {
+      if (target.id !== other.id && target.date === other.date && slotsOverlap(target, other)) {
+        busy.add(`${row.profile_id as string}|${target.id}`);
+      }
+    }
+  }
+  return busy;
+}
+
+/** 割り当て先の予定を読む(日付と時間帯)。休工には割り当てない */
+async function loadSlot(tenantId: string, entryId: string): Promise<Slot | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("schedule_entries")
+    .select("id, work_date, start_time, end_time, kind")
+    .eq("id", entryId)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (!data || data.kind === "off") return null;
+  return {
+    id: data.id as string,
+    date: data.work_date as string,
+    start: hhmm(data.start_time as string | null),
+    end: hhmm(data.end_time as string | null),
+  };
+}
+
+const BUSY_MESSAGE =
+  "同じ時間帯に別の現場へ入っている人がいるため、割り当てできません。先にその現場から外すか、「移す」を使ってください。";
+const CHECK_FAILED_MESSAGE = "ほかの現場との重なりを確認できなかったため、保存しませんでした。もう一度お試しください。";
 
 async function audit(
   session: SessionContext,
@@ -152,10 +243,20 @@ export async function createScheduleEntriesForPeriod(
 
   const createdIds = (data ?? []).map((row) => row.id as string);
 
-  // 職長は最初から割り当てておく(作られた日だけ。飛ばした日の予定には触らない)
+  // 職長は最初から割り当てておく(作られた日だけ。飛ばした日の予定には触らない)。
+  // ただし、その時間帯に別の現場へ入っている日は割り当てない(競合を作らない)。確認できなければ割り当てない
   if (input.foremanId && !isOff && createdIds.length > 0) {
-    await supabase.from("schedule_assignments").upsert(
-      createdIds.map((entryId) => ({
+    const dateById = new Map(input.days.map((day) => [day.id, day.date]));
+    const slots = createdIds.map((id) => ({
+      id,
+      date: dateById.get(id) ?? "",
+      start: input.start || null,
+      end: input.end || null,
+    }));
+    const busy = await findBusyProfiles(auth.session.tenantId, [input.foremanId], slots);
+    const freeIds = busy ? createdIds.filter((id) => !busy.has(`${input.foremanId}|${id}`)) : [];
+    if (freeIds.length > 0) await supabase.from("schedule_assignments").upsert(
+      freeIds.map((entryId) => ({
         tenant_id: auth.session.tenantId,
         entry_id: entryId,
         profile_id: input.foremanId,
@@ -228,6 +329,13 @@ export async function assignScheduleMembers(raw: unknown): Promise<ScheduleActio
   if (!parsed.success) return fail("割り当てる人が正しくありません。");
   const { entryId, profileIds } = parsed.data;
 
+  // 同じ人を、時間帯の重なる 2 つの現場には入れない
+  const slot = await loadSlot(auth.session.tenantId, entryId);
+  if (!slot) return fail("対象の予定が見つかりません(削除されたか、休工の予定です)。");
+  const busy = await findBusyProfiles(auth.session.tenantId, profileIds, [slot]);
+  if (!busy) return fail(CHECK_FAILED_MESSAGE);
+  if (busy.size > 0) return fail(BUSY_MESSAGE);
+
   const supabase = await createClient();
   const { error } = await supabase.from("schedule_assignments").upsert(
     Array.from(new Set(profileIds)).map((profileId) => ({
@@ -244,6 +352,46 @@ export async function assignScheduleMembers(raw: unknown): Promise<ScheduleActio
   }
 
   await audit(auth.session, "schedule.members_assigned", entryId, { profileIds });
+  revalidatePath(SCHEDULE_PATH);
+  return { ok: true };
+}
+
+/**
+ * 人を移す: toEntryId に入れ、fromEntryIds から外す。
+ * - 移した後に時間帯が重なる現場が残らないことを確認してから保存する
+ * - 「入れる → 外す」の順(途中で失敗しても人が消えず、画面には競合として残るので気づける)
+ * - 何度実行しても同じ結果(割り当ては on conflict do nothing、解除は対象が無ければ何もしない)
+ */
+export async function transferScheduleMember(raw: unknown): Promise<ScheduleActionResult> {
+  const auth = await authorize();
+  if ("error" in auth) return fail(auth.error);
+  const parsed = TransferSchema.safeParse(raw);
+  if (!parsed.success) return fail("移す内容が正しくありません。");
+  const { profileId, toEntryId, fromEntryIds } = parsed.data;
+  if (fromEntryIds.includes(toEntryId)) return fail("移す先と、外す現場が同じです。");
+
+  const slot = await loadSlot(auth.session.tenantId, toEntryId);
+  if (!slot) return fail("移す先の予定が見つかりません(削除されたか、休工の予定です)。");
+  const busy = await findBusyProfiles(auth.session.tenantId, [profileId], [slot], fromEntryIds);
+  if (!busy) return fail(CHECK_FAILED_MESSAGE);
+  if (busy.size > 0) return fail(BUSY_MESSAGE);
+
+  const supabase = await createClient();
+  const added = await supabase.from("schedule_assignments").upsert(
+    { tenant_id: auth.session.tenantId, entry_id: toEntryId, profile_id: profileId, created_by: auth.session.userId },
+    { onConflict: "entry_id,profile_id", ignoreDuplicates: true },
+  );
+  if (added.error) return fail("移す先への割り当てを保存できませんでした。", added.error);
+
+  const removed = await supabase
+    .from("schedule_assignments")
+    .delete()
+    .eq("tenant_id", auth.session.tenantId)
+    .eq("profile_id", profileId)
+    .in("entry_id", fromEntryIds);
+  if (removed.error) return fail("元の現場から外せませんでした(移す先には入っています)。", removed.error);
+
+  await audit(auth.session, "schedule.member_transferred", toEntryId, { profileId, fromEntryIds });
   revalidatePath(SCHEDULE_PATH);
   return { ok: true };
 }

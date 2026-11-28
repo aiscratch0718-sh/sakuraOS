@@ -10,7 +10,7 @@
  */
 
 import type { Member, ScheduleEntry, Site } from "@/features/schedules/types";
-import { isStaffable } from "./schedule-logic";
+import { blockingEntries, isStaffable, overlappingEntries } from "./schedule-logic";
 
 /** 「やること」1 件に出す候補者の上限(多いと選べなくなるため) */
 export const MAX_CANDIDATES = 3;
@@ -36,7 +36,7 @@ export type DaySummary = {
   assigned: number;
   /** 不足人数の合計(現場ごとの不足を足したもの。余っている現場とは相殺しない) */
   missing: number;
-  /** 同じ日に 2 現場以上へ入っている人数 */
+  /** 時間帯の重なる現場に 2 つ以上入っている人数(競合) */
   duplicates: number;
 };
 
@@ -52,7 +52,7 @@ export function summarizeDay(dayEntries: ScheduleEntry[]): DaySummary {
   }
   let duplicates = 0;
   for (const list of entriesByMember(dayEntries).values()) {
-    if (list.length > 1) duplicates += 1;
+    if (overlappingEntries(list).length > 1) duplicates += 1;
   }
   return { required, assigned, missing, duplicates };
 }
@@ -91,7 +91,7 @@ export function buildLanes(
     if (!isStaffable(entry)) return { site, entry, state: "off", open: 0 };
     const open = Math.max(0, entry.requiredCount - entry.memberIds.length);
     if (open > 0) return { site, entry, state: "short", open };
-    const hasConflict = entry.memberIds.some((m) => (byMember.get(m)?.length ?? 0) > 1);
+    const hasConflict = entry.memberIds.some((m) => overlappingEntries(byMember.get(m) ?? []).includes(entry));
     return { site, entry, state: hasConflict ? "conflict" : "ok", open };
   });
   return lanes
@@ -106,34 +106,44 @@ export type TodoItem =
       entry: ScheduleEntry;
       site: Site;
       missing: number;
-      /** そのまま入れられる人(その日どこにも入っていない人) */
+      /** そのまま入れられる人(その予定の時間帯が空いている人) */
       candidates: Member[];
     }
   | {
       kind: "duplicate";
       member: Member;
-      /** 重複して入っている現場(2 件以上) */
+      /** 時間帯が重なって入っている現場(2 件以上) */
       places: { entry: ScheduleEntry; site: Site }[];
     };
 
-/** 「やること」= 不足(列の並び順)→ 重複(メンバーの並び順) */
+/**
+ * 「やること」= 不足(列の並び順)→ 競合(メンバーの並び順)。
+ * 不足の候補に出すのは、その予定の時間帯が空いている人だけ(入れても競合にならない人)。
+ * その日どこにも入っていない人を先に並べる。
+ */
 export function buildTodo(
   lanes: Lane[],
   members: Member[],
   byMember: Map<string, ScheduleEntry[]>,
 ): TodoItem[] {
   const siteById = new Map(lanes.map((l) => [l.site.id, l.site]));
-  const candidates = idleMembers(members, byMember).slice(0, MAX_CANDIDATES);
+  const dayEntries = lanes.flatMap((l) => (l.entry ? [l.entry] : []));
   const items: TodoItem[] = [];
 
   for (const lane of lanes) {
     if (lane.state !== "short" || !lane.entry) continue;
-    items.push({ kind: "shortage", entry: lane.entry, site: lane.site, missing: lane.open, candidates });
+    const entry = lane.entry;
+    const free = members.filter(
+      (m) => !entry.memberIds.includes(m.id) && blockingEntries(m.id, entry, dayEntries).length === 0,
+    );
+    const candidates = [...free.filter((m) => !byMember.has(m.id)), ...free.filter((m) => byMember.has(m.id))].slice(
+      0,
+      MAX_CANDIDATES,
+    );
+    items.push({ kind: "shortage", entry, site: lane.site, missing: lane.open, candidates });
   }
   for (const member of members) {
-    const list = byMember.get(member.id);
-    if (!list || list.length < 2) continue;
-    const places = list.flatMap((entry) => {
+    const places = overlappingEntries(byMember.get(member.id) ?? []).flatMap((entry) => {
       const site = siteById.get(entry.projectId);
       return site ? [{ entry, site }] : [];
     });

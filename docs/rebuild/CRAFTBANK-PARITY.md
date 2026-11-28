@@ -32,7 +32,7 @@
 
 - テーブル: `schedule_entries`(予定)/ `schedule_assignments`(割り当て)— `supabase/migrations/0014_schedules.sql`
 - 書き込み: `src/features/schedules/actions.ts`(Server Actions)、読み込み: `src/features/schedules/queries.ts`
-- 重複は警告のみ(保存は許可)— 2026-11-28 決定
+- ~~重複は警告のみ(保存は許可)~~ → **時間帯の重なる 2 現場には配置できない**(時間帯が別なら可)。2026-11-28 に畠中様が変更。クラフトバンク(競合を許して警告)とは意図的に違う
 - 協力会社の作業員は対象外。将来 `schedule_assignments.external_worker_id` を追加して対応
 
 ## クラフトバンクの実画面の確認(2026-11-28、S39)

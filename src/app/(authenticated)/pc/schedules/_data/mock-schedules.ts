@@ -171,7 +171,8 @@ export function buildMockEntries(projects: ProjectRow[]): ScheduleEntry[] {
 }
 
 /**
- * デモ用に「人員不足」「重複(ダブルブッキング)」をいくつか仕込む。
+ * デモ用に「人員不足」をいくつか仕込む。
+ * 競合(同じ人が、時間帯の重なる 2 現場に入る)は画面・保存の両方で作れないので、見本にも入れない。
  * 実データでは当然この処理はなく、実際の割当がそのまま入る。
  */
 function applyDemoScenarios(entries: ScheduleEntry[]) {
@@ -186,10 +187,6 @@ function applyDemoScenarios(entries: ScheduleEntry[]) {
   // 人員不足: 泉中央 5/29 は見習いが休み
   edit("e-p2-2026-05-29", (e) => { e.memberIds = e.memberIds.filter((m) => m !== "m-endo"); });
 
-  // 重複: 小野 誠(仙台1班)を 5/28 に塩竈へも応援で入れてしまっている
-  edit("e-p10-2026-05-28", (e) => { e.requiredCount += 1; e.memberIds.push("m-ono"); });
-  // 重複: 菊地 剛(石巻班)を 5/26 に気仙沼にも入れている
-  edit("e-p7-2026-05-26", (e) => { e.requiredCount += 1; e.memberIds.push("m-kikuchi"); });
 }
 
 /** 見本の案件(MOCK_PROJECTS)を手配表の行に変換 */

@@ -28,7 +28,7 @@ export type Shortage = {
 export type DoubleBooking = {
   memberId: string;
   date: string;
-  /** 重複している予定 ID(2 件以上) */
+  /** 時間帯が重なっている予定 ID(2 件以上) */
   entryIds: string[];
 };
 
@@ -51,23 +51,57 @@ export function findShortages(entries: ScheduleEntry[]): Shortage[] {
 }
 
 /**
- * 同じ人が同じ日に 2 件以上の予定に入っているケースを検出する。
- * (時間帯の重なりまでは見ない:配管現場は終日拘束が基本のため、
- *  同日 2 現場は原則として要確認扱いにする)
+ * 2 つの予定の時間帯が重なるか。
+ * 時刻が入っていない予定(終日)は、その日のどの予定とも重なるものとして扱う。
+ * 境目が接しているだけ(12:00 終了と 12:00 開始)は重ならない。
+ */
+export function timesOverlap(
+  a: Pick<ScheduleEntry, "start" | "end">,
+  b: Pick<ScheduleEntry, "start" | "end">,
+): boolean {
+  if (!a.start || !a.end || !b.start || !b.end) return true;
+  return a.start < b.end && b.start < a.end;
+}
+
+/** 同じ日の予定のうち、ほかのどれかと時間帯が重なっているもの */
+export function overlappingEntries(sameDay: ScheduleEntry[]): ScheduleEntry[] {
+  return sameDay.filter((e) => sameDay.some((o) => o.id !== e.id && timesOverlap(e, o)));
+}
+
+/**
+ * その人を target に入れると時間帯が重なってしまう、すでに入っている予定。
+ * 空でなければ「そのままは配置できない」(先に外す = 移す、が必要)。
+ */
+export function blockingEntries(memberId: string, target: ScheduleEntry, entries: ScheduleEntry[]): ScheduleEntry[] {
+  return entries.filter(
+    (e) =>
+      e.id !== target.id &&
+      e.date === target.date &&
+      isStaffable(e) &&
+      e.memberIds.includes(memberId) &&
+      timesOverlap(e, target),
+  );
+}
+
+/**
+ * 競合 = 同じ人が同じ日に、時間帯の重なる予定に 2 件以上入っているケースを検出する。
+ * 午前と午後のように時間帯が分かれている掛け持ちは競合にしない(2026-11-28 畠中様決定)。
+ * 新しく競合を作ることは画面・保存の両方で止めるので、ここで見つかるのは過去のデータ分。
  */
 export function findDoubleBookings(entries: ScheduleEntry[]): DoubleBooking[] {
-  const map = new Map<string, string[]>(); // `${memberId}|${date}` -> entryIds
+  const map = new Map<string, ScheduleEntry[]>(); // `${memberId}|${date}` -> entries
   for (const e of entries) {
     if (!isStaffable(e)) continue;
     for (const m of e.memberIds) {
       const key = `${m}|${e.date}`;
       const list = map.get(key);
-      if (list) list.push(e.id);
-      else map.set(key, [e.id]);
+      if (list) list.push(e);
+      else map.set(key, [e]);
     }
   }
   const result: DoubleBooking[] = [];
-  for (const [key, entryIds] of map) {
+  for (const [key, list] of map) {
+    const entryIds = overlappingEntries(list).map((e) => e.id);
     if (entryIds.length < 2) continue;
     const [memberId, date] = key.split("|") as [string, string];
     result.push({ memberId, date, entryIds });
