@@ -8,10 +8,14 @@
 
 ## 🎯 現在のステータス
 
-- **進行中フェーズ**: 🎯 **Phase 13 進行 / Ops 強化:Supabase keep-alive(Vercel Cron)稼働開始**
-- **完了タスク**: 56 / 約 138
-- **最終更新**: 2026-06-23
-- **最終セッション ID**: **S29(Vercel Cron + /api/keepalive で Supabase 自動 pause 防止)**
+- **進行中フェーズ**: 🎯 **クラフトバンク機能の踏襲(ブランチ `feature/craftbank-parity`、未 push)**
+- **完了タスク**: 57 / 約 138
+- **最終更新**: 2026-11-28
+- **最終セッション ID**: **S30(スケジュール画面を手配表 + ホワイトボード化、クラフトバンク機能の洗い出し)**
+- **踏襲状況の一覧**: `docs/rebuild/CRAFTBANK-PARITY.md`
+- **次セッションでやること**:
+  1. 畠中様の判断待ち事項(SESSION-LOG S30「決めてほしいこと」)を確認
+  2. 手配表の DB 化(migration 作成 → 適用は畠中様承認後)または次のクラフトバンク機能(日報の項目拡張 / 案件の出来高・人工予実)
 - **最新デプロイ**: `e5facda`(本番疎通確認済 `{ok:true, elapsedMs:62}`)
 - **公開 URL**: `https://sakura-os-bice.vercel.app`(Vercel Auth 撤廃済み、外部 share 可)
 - **Cron 稼働状況**: 毎週月曜 09:00 JST に `/api/keepalive` 自動実行(次回 2026-06-29 月 09:00)

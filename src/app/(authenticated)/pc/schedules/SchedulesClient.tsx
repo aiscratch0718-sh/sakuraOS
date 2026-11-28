@@ -1,689 +1,1391 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import {
-  Calendar,
+  CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Filter,
+  CirclePause,
+  Cloud,
+  CloudSun,
+  Download,
+  HardHat,
+  LayoutGrid,
+  MapPin,
+  Minus,
+  Plus,
   Printer,
+  Rows3,
   Search,
+  Sun,
+  TriangleAlert,
+  Truck,
+  UserMinus,
+  UserPlus,
   Users,
-  UserX,
   Wrench,
-  AlertTriangle,
-  ClipboardList,
+  X,
+  type LucideIcon,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui";
-import type { ProjectRow, ProjectStatus } from "../projects/_data/mock-projects";
-import { STATUS_META } from "../projects/_data/mock-projects";
+import type { ProjectRow } from "../projects/_data/mock-projects";
+import {
+  addDays,
+  DEMO_TODAY,
+  DEMO_WEEK_START,
+  type EntryKind,
+  type Member,
+  type ScheduleEntry,
+} from "./_data/mock-schedules";
+import {
+  conflictMembersByEntry,
+  entriesByMemberDay,
+  findDoubleBookings,
+  findShortages,
+  isStaffable,
+  MAX_REQUIRED,
+  scheduleReducer,
+  type DoubleBooking,
+  type Shortage,
+} from "./_lib/schedule-logic";
 
 /* ============================================================
-   設定 / 定数
+   表示用の定数
    ============================================================ */
 
-/** 工種ごとのアクセントカラー(配置 chip 用) */
-const WORK_TYPE_COLOR: Record<string, { bg: string; text: string; dot: string }> = {
-  給排水工事: { bg: "bg-blue-50", text: "text-blue-700", dot: "bg-blue-500" },
-  給湯設備工事: { bg: "bg-amber-50", text: "text-amber-700", dot: "bg-amber-500" },
-  排水管工事: { bg: "bg-cyan-50", text: "text-cyan-700", dot: "bg-cyan-500" },
-  配管点検工事: { bg: "bg-emerald-50", text: "text-emerald-700", dot: "bg-emerald-500" },
-  改修工事: { bg: "bg-violet-50", text: "text-violet-700", dot: "bg-violet-500" },
-  ガス配管工事: { bg: "bg-rose-50", text: "text-rose-700", dot: "bg-rose-500" },
+/** 工程タイプ(参照画像の凡例に対応)。色だけに頼らずアイコン + 文字も併記する */
+const KIND_META: Record<EntryKind, { label: string; icon: LucideIcon; card: string; icon_: string }> = {
+  process: { label: "工程", icon: Wrench, card: "border-blue-100 bg-blue-50", icon_: "text-blue-600" },
+  fieldwork: { label: "現場作業", icon: HardHat, card: "border-emerald-100 bg-emerald-50", icon_: "text-emerald-600" },
+  inspection: { label: "点検", icon: Search, card: "border-amber-100 bg-amber-50", icon_: "text-amber-600" },
+  meeting: { label: "会議", icon: Users, card: "border-violet-100 bg-violet-50", icon_: "text-violet-600" },
+  move: { label: "移動", icon: Truck, card: "border-indigo-100 bg-indigo-50", icon_: "text-indigo-500" },
+  off: { label: "休工・待機", icon: CirclePause, card: "border-slate-200 bg-slate-100", icon_: "text-slate-500" },
+};
+const KIND_ORDER: EntryKind[] = ["process", "fieldwork", "inspection", "meeting", "move", "off"];
+
+const WORK_TYPE_DOT: Record<string, string> = {
+  給排水工事: "bg-blue-600",
+  給湯設備工事: "bg-amber-500",
+  排水管工事: "bg-cyan-600",
+  配管点検工事: "bg-emerald-600",
+  改修工事: "bg-violet-600",
+  ガス配管工事: "bg-rose-600",
 };
 
-const DEFAULT_WORK_TYPE_COLOR = { bg: "bg-slate-50", text: "text-slate-700", dot: "bg-slate-500" };
+const WEEKDAY = ["日", "月", "火", "水", "木", "金", "土"];
 
-const WORK_TYPES = [
-  "給排水工事",
-  "給湯設備工事",
-  "排水管工事",
-  "配管点検工事",
-  "改修工事",
-  "ガス配管工事",
-];
-
-const STATUS_OPTIONS: ProjectStatus[] = ["active", "delayed", "upcoming", "completed"];
-
-/** 週の開始日(2026-05-25 月曜) */
-const DEFAULT_WEEK_START = "2026-05-25";
-
-const WEEKDAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
-
-/** 未配置者(モック) */
-const UNASSIGNED_MEMBERS = [
-  { id: "u1", name: "中村 啓介", role: "配管工", reason: "前現場完了" },
-  { id: "u2", name: "山田 太郎", role: "見習い", reason: "新規入社" },
-  { id: "u3", name: "森田 健", role: "配管工", reason: "前現場完了" },
-];
+export type ViewMode = "site" | "member";
 
 /* ============================================================
-   メインクライアントコンポーネント
+   メイン
    ============================================================ */
 
-export function SchedulesClient({ projects }: { projects: ProjectRow[] }) {
-  // フィルター state
-  const [searchQuery, setSearchQuery] = useState("");
-  const [workTypeFilter, setWorkTypeFilter] = useState<string>("all");
-  const [statusFilters, setStatusFilters] = useState<Record<ProjectStatus, boolean>>({
-    active: true,
-    delayed: true,
-    upcoming: true,
-    completed: false, // 完了済はデフォルト非表示
-  });
-  const [weekStart, setWeekStart] = useState<string>(DEFAULT_WEEK_START);
+export function SchedulesClient({
+  projects,
+  members,
+  initialEntries,
+  initialView = "site",
+}: {
+  projects: ProjectRow[];
+  members: Member[];
+  initialEntries: ScheduleEntry[];
+  /** URL の ?view=member から渡される初期表示 */
+  initialView?: ViewMode;
+}) {
+  // 予定(デモでは画面内 state のみ。本実装は Server Action で保存)
+  const [entries, dispatch] = useReducer(scheduleReducer, initialEntries);
 
-  // 7日分の日付配列
-  const weekDates = useMemo(() => {
-    const start = new Date(weekStart);
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      return d;
-    });
-  }, [weekStart]);
+  const [weekStart, setWeekStart] = useState(DEMO_WEEK_START);
+  const [view, setView] = useState<ViewMode>(initialView);
+  const [projectFilter, setProjectFilter] = useState("all");
+  const [leaderFilter, setLeaderFilter] = useState("all");
+  const [kindFilter, setKindFilter] = useState<"all" | EntryKind>("all");
+  const [issuesOnly, setIssuesOnly] = useState(false);
 
-  // フィルター後の案件(週内に進行している案件のみ表示)
-  const filteredProjects = useMemo(() => {
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 6);
-    const weekStartDate = new Date(weekStart);
+  const [openEntryId, setOpenEntryId] = useState<string | null>(null);
+  const [memberCell, setMemberCell] = useState<{ memberId: string; date: string } | null>(null);
+  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
-    return projects.filter((p) => {
-      // 状態フィルター
-      if (!statusFilters[p.status]) return false;
-      // 工種フィルター
-      if (workTypeFilter !== "all" && p.workType !== workTypeFilter) return false;
-      // 検索
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        if (!`${p.name} ${p.workType} ${p.leader}`.toLowerCase().includes(q)) return false;
+  const weekDates = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
+  const weekEnd = weekDates[6]!;
+
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+
+  // 今週の予定
+  const weekEntries = useMemo(
+    () => entries.filter((e) => e.date >= weekStart && e.date <= weekEnd),
+    [entries, weekStart, weekEnd],
+  );
+
+  // 警告(今週分。絞り込みには影響されない = 見落とし防止)
+  const shortages = useMemo(() => findShortages(weekEntries), [weekEntries]);
+  const bookings = useMemo(() => findDoubleBookings(weekEntries), [weekEntries]);
+  const conflictMap = useMemo(() => conflictMembersByEntry(bookings), [bookings]);
+  const shortageIds = useMemo(() => new Set(shortages.map((s) => s.entryId)), [shortages]);
+
+  // 案件 → 日付 → 予定
+  const entryIndex = useMemo(() => {
+    const map = new Map<string, ScheduleEntry>();
+    for (const e of weekEntries) map.set(`${e.projectId}|${e.date}`, e);
+    return map;
+  }, [weekEntries]);
+
+  const memberDayIndex = useMemo(() => entriesByMemberDay(weekEntries), [weekEntries]);
+
+  const leaders = useMemo(
+    () => Array.from(new Set(weekEntries.map((e) => projectById.get(e.projectId)?.leader).filter(Boolean))) as string[],
+    [weekEntries, projectById],
+  );
+
+  // 現場別の行
+  const siteRows = useMemo(() => {
+    const ids = Array.from(new Set(weekEntries.map((e) => e.projectId)));
+    return ids
+      .map((id) => projectById.get(id))
+      .filter((p): p is ProjectRow => !!p)
+      .filter((p) => projectFilter === "all" || p.id === projectFilter)
+      .filter((p) => leaderFilter === "all" || p.leader === leaderFilter)
+      .filter((p) => kindFilter === "all" || weekEntries.some((e) => e.projectId === p.id && e.kind === kindFilter))
+      .filter(
+        (p) =>
+          !issuesOnly ||
+          weekEntries.some((e) => e.projectId === p.id && (shortageIds.has(e.id) || conflictMap.has(e.id))),
+      );
+  }, [weekEntries, projectById, projectFilter, leaderFilter, kindFilter, issuesOnly, shortageIds, conflictMap]);
+
+  // 人別の行
+  const doubleBookedMembers = useMemo(() => new Set(bookings.map((b) => b.memberId)), [bookings]);
+  const memberRows = useMemo(() => {
+    return members.filter((m) => {
+      if (issuesOnly && !doubleBookedMembers.has(m.id)) return false;
+      if (projectFilter !== "all" || leaderFilter !== "all") {
+        // 選択中の案件 / 職長の現場に今週入っている人だけ
+        return weekEntries.some((e) => {
+          const p = projectById.get(e.projectId);
+          if (!p || !e.memberIds.includes(m.id)) return false;
+          return (projectFilter === "all" || p.id === projectFilter) && (leaderFilter === "all" || p.leader === leaderFilter);
+        });
       }
-      // 週内に工期が重なっているか
-      const pStart = new Date(p.startedAt);
-      const pEnd = new Date(p.dueAt);
-      return pStart <= weekEnd && pEnd >= weekStartDate;
+      return true;
     });
-  }, [projects, statusFilters, workTypeFilter, searchQuery, weekStart]);
+  }, [members, issuesOnly, doubleBookedMembers, projectFilter, leaderFilter, weekEntries, projectById]);
 
-  // 週移動
-  const moveWeek = (deltaDays: number) => {
-    const d = new Date(weekStart);
-    d.setDate(d.getDate() + deltaDays);
-    setWeekStart(formatYmd(d));
+  // 日ごとの割当状況(ヘッダー下の集計行)
+  const dayTotals = useMemo(
+    () =>
+      weekDates.map((d) => {
+        const list = weekEntries.filter((e) => e.date === d && isStaffable(e));
+        const people = new Set(list.flatMap((e) => e.memberIds));
+        const required = list.reduce((s, e) => s + e.requiredCount, 0);
+        const assigned = list.reduce((s, e) => s + e.memberIds.length, 0);
+        return { date: d, people: people.size, required, assigned };
+      }),
+    [weekDates, weekEntries],
+  );
+
+  // 現場予定が 1 件でもある日(日曜など全現場休みの日は「空き」枠を出さない)
+  const workDays = useMemo(
+    () => new Set(weekEntries.filter((e) => isStaffable(e)).map((e) => e.date)),
+    [weekEntries],
+  );
+
+  const openEntry = openEntryId ? entries.find((e) => e.id === openEntryId) ?? null : null;
+  const issueCount = shortages.length + bookings.length;
+
+  const exportCsv = () => {
+    const header = ["日付", "案件", "工程", "種別", "開始", "終了", "必要人数", "割当人数", "割当メンバー"];
+    const rows = weekEntries.map((e) => [
+      e.date,
+      projectById.get(e.projectId)?.name ?? "",
+      e.title,
+      KIND_META[e.kind].label,
+      e.start,
+      e.end,
+      String(e.requiredCount),
+      String(e.memberIds.length),
+      e.memberIds.map((id) => memberById.get(id)?.name ?? id).join(" / "),
+    ]);
+    const csv = [header, ...rows].map((r) => r.map((c) => `"${c.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `手配表_${weekStart}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
-
-  // フィルター toggle
-  const toggleStatus = (s: ProjectStatus) => {
-    setStatusFilters((prev) => ({ ...prev, [s]: !prev[s] }));
-  };
-
-  // 本日(2026-05-28 demo 用)
-  const today = useMemo(() => new Date("2026-05-28"), []);
-
-  // 本日のスケジュール(filteredProjects から、本日に進行中の案件)
-  const todaysProjects = useMemo(() => {
-    return filteredProjects.filter((p) => {
-      const s = new Date(p.startedAt);
-      const e = new Date(p.dueAt);
-      return s <= today && e >= today;
-    });
-  }, [filteredProjects, today]);
 
   return (
     <div className="flex flex-col gap-3 px-4 py-3">
-      {/* ヘッダー */}
       <PageHeader
         breadcrumbs={[{ label: "SAKURA OS" }, { label: "スケジュール" }]}
-        icon={Calendar}
+        icon={CalendarDays}
         title="スケジュール"
-        subtitle="人員 / 工程 / 案件のスケジュールを横断で管理できます"
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => moveWeek(-7)}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
-              aria-label="前の週へ"
-            >
-              <ChevronLeft className="h-3 w-3" />
-              前週
-            </button>
-            <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700">
-              {formatYmd(weekDates[0]!)} 〜 {formatYmd(weekDates[6]!)}
-            </span>
-            <button
-              type="button"
-              onClick={() => moveWeek(7)}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
-              aria-label="次の週へ"
-            >
-              次週
-              <ChevronRight className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setWeekStart(DEFAULT_WEEK_START)}
-              className="rounded-md border border-blue-500 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100"
-            >
-              今週
-            </button>
-          </>
-        }
+        subtitle="人員・工程のスケジュールを現場ごと / 人ごとに管理します"
       />
 
-      {/* 3-pane layout */}
-      <div className="grid grid-cols-12 gap-3">
-        {/* 左 panel: フィルター */}
-        <FilterPanel
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          workTypeFilter={workTypeFilter}
-          onWorkTypeChange={setWorkTypeFilter}
-          statusFilters={statusFilters}
-          onStatusToggle={toggleStatus}
-        />
+      {/* ツールバー */}
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
+        <div className="flex items-center gap-1 rounded-md border border-slate-200 px-1 py-0.5">
+          <IconButton label="前の週へ" onClick={() => setWeekStart(addDays(weekStart, -7))}>
+            <ChevronLeft className="h-4 w-4" />
+          </IconButton>
+          <span className="px-1 text-xs font-semibold text-slate-800" aria-live="polite">
+            {fmtFull(weekStart)} 〜 {fmtFull(weekEnd)}
+          </span>
+          <IconButton label="次の週へ" onClick={() => setWeekStart(addDays(weekStart, 7))}>
+            <ChevronRight className="h-4 w-4" />
+          </IconButton>
+        </div>
 
-        {/* 中央 panel: カレンダー */}
-        <CalendarPanel
-          weekDates={weekDates}
-          projects={filteredProjects}
-          today={today}
-        />
+        <FilterSelect id="sch-project" label="案件" value={projectFilter} onChange={setProjectFilter}>
+          <option value="all">すべて</option>
+          {Array.from(new Set(weekEntries.map((e) => e.projectId))).map((id) => (
+            <option key={id} value={id}>
+              {projectById.get(id)?.name}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect id="sch-leader" label="職長" value={leaderFilter} onChange={setLeaderFilter}>
+          <option value="all">すべて</option>
+          {leaders.map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          id="sch-kind"
+          label="工程タイプ"
+          value={kindFilter}
+          onChange={(v) => setKindFilter(v as "all" | EntryKind)}
+        >
+          <option value="all">すべて</option>
+          {KIND_ORDER.map((k) => (
+            <option key={k} value={k}>
+              {KIND_META[k].label}
+            </option>
+          ))}
+        </FilterSelect>
 
-        {/* 右 panel: 本日のスケジュール + 未配置者 */}
-        <TodayPanel todaysProjects={todaysProjects} today={today} />
+        <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50">
+          <input
+            type="checkbox"
+            checked={issuesOnly}
+            onChange={(e) => setIssuesOnly(e.target.checked)}
+            className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+          />
+          警告のあるものだけ
+        </label>
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setWeekStart(DEMO_WEEK_START)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            今日
+          </button>
+          <div role="group" aria-label="表示切替" className="flex rounded-md border border-slate-300 p-0.5">
+            <ViewToggle active={view === "site"} onClick={() => setView("site")} icon={LayoutGrid}>
+              手配表
+            </ViewToggle>
+            <ViewToggle active={view === "member"} onClick={() => setView("member")} icon={Rows3}>
+              ホワイトボード
+            </ViewToggle>
+          </div>
+        </div>
       </div>
+
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_272px]">
+        {/* 中央: 表 */}
+        <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
+          {view === "member" && (
+            <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-1.5 text-xs text-slate-600">
+              <span>空いている枠を押すとその日の現場に割り当てできます。複数人を選んで一括割り当ても可能です。</span>
+              <button
+                type="button"
+                disabled={selectedMembers.length === 0}
+                onClick={() => setBulkOpen(true)}
+                className="ml-auto inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                一括割り当て{selectedMembers.length > 0 && `(${selectedMembers.length}名)`}
+              </button>
+            </div>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] table-fixed border-collapse text-xs">
+              <colgroup>
+                <col style={{ width: view === "site" ? 188 : 168 }} />
+                {weekDates.map((d) => (
+                  <col key={d} />
+                ))}
+              </colgroup>
+              <thead>
+                <tr className="bg-slate-50">
+                  <th scope="col" className="border-b border-slate-200 px-3 py-2 text-left text-[11px] font-semibold text-slate-700">
+                    {view === "site" ? "チーム / 案件・現場" : "メンバー"}
+                  </th>
+                  {weekDates.map((d) => {
+                    const dow = dayOfWeek(d);
+                    const Weather = weatherIcon(d);
+                    const isToday = d === DEMO_TODAY;
+                    return (
+                      <th
+                        key={d}
+                        scope="col"
+                        className={`border-b border-l border-slate-200 px-1 py-2 text-center text-[12px] font-semibold ${
+                          isToday ? "bg-blue-50 text-blue-700" : dow === 6 ? "text-blue-600" : dow === 0 ? "text-rose-600" : "text-slate-800"
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          {fmtMd(d)}
+                          <span className="text-[10px] font-normal">({WEEKDAY[dow]})</span>
+                          <Weather className="h-3.5 w-3.5 text-amber-500" aria-hidden />
+                        </span>
+                      </th>
+                    );
+                  })}
+                </tr>
+                {/* 日ごとの割当済人数 */}
+                <tr className="bg-white">
+                  <th scope="row" className="border-b border-slate-200 px-3 py-1 text-left text-[10px] font-medium text-slate-500">
+                    割当済 / 必要人数
+                  </th>
+                  {dayTotals.map((t) => {
+                    const short = t.assigned < t.required;
+                    return (
+                      <td key={t.date} className="border-b border-l border-slate-200 px-1 py-1 text-center text-[11px]">
+                        {t.required === 0 ? (
+                          <span className="text-slate-400">—</span>
+                        ) : (
+                          <span className={short ? "font-semibold text-rose-600" : "font-medium text-slate-700"}>
+                            {t.assigned}/{t.required}名
+                            {short && <span className="sr-only">(不足あり)</span>}
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {view === "site" ? (
+                  siteRows.length === 0 ? (
+                    <EmptyRow cols={8}>この週に該当する予定はありません</EmptyRow>
+                  ) : (
+                    siteRows.map((p) => (
+                      <tr key={p.id} className="align-top">
+                        <th scope="row" className="border-b border-slate-100 px-3 py-2 text-left font-normal">
+                          <div className="flex items-start gap-2">
+                            <span
+                              className={`mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-white ${WORK_TYPE_DOT[p.workType] ?? "bg-slate-500"}`}
+                              aria-hidden
+                            >
+                              <Wrench className="h-3.5 w-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate text-[12px] font-semibold text-slate-900" title={p.name}>
+                                {p.name}
+                              </div>
+                              <div className="truncate text-[10px] text-slate-500">{p.address.replace("宮城県", "")}</div>
+                              <div className="text-[10px] text-slate-600">職長 {p.leader}</div>
+                            </div>
+                          </div>
+                        </th>
+                        {weekDates.map((d) => {
+                          const e = entryIndex.get(`${p.id}|${d}`);
+                          const dim = !!e && kindFilter !== "all" && e.kind !== kindFilter;
+                          return (
+                            <td
+                              key={d}
+                              className={`border-b border-l border-slate-100 p-1 ${d === DEMO_TODAY ? "bg-blue-50/40" : ""}`}
+                            >
+                              {e ? (
+                                <EntryCard
+                                  entry={e}
+                                  projectName={p.name}
+                                  dim={dim}
+                                  short={shortageIds.has(e.id)}
+                                  conflict={conflictMap.has(e.id)}
+                                  onOpen={() => setOpenEntryId(e.id)}
+                                />
+                              ) : (
+                                <div className="flex h-[62px] items-center justify-center text-slate-300" aria-label="予定なし">
+                                  —
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))
+                  )
+                ) : memberRows.length === 0 ? (
+                  <EmptyRow cols={8}>該当するメンバーはいません</EmptyRow>
+                ) : (
+                  memberRows.map((m) => {
+                    const checked = selectedMembers.includes(m.id);
+                    return (
+                      <tr key={m.id} className="align-top">
+                        <th scope="row" className="border-b border-slate-100 px-2 py-1.5 text-left font-normal">
+                          <label className="flex cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedMembers((prev) =>
+                                  checked ? prev.filter((x) => x !== m.id) : [...prev, m.id],
+                                )
+                              }
+                              aria-label={`${m.name} を選択`}
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            />
+                            <Avatar name={m.name} foreman={m.role === "職長"} />
+                            <span className="min-w-0">
+                              <span className="block truncate text-[12px] font-semibold text-slate-900">{m.name}</span>
+                              <span className="block truncate text-[10px] text-slate-500">
+                                {m.role}・{m.team}
+                              </span>
+                            </span>
+                          </label>
+                        </th>
+                        {weekDates.map((d) => {
+                          const list = memberDayIndex.get(`${m.id}|${d}`) ?? [];
+                          const dup = list.length > 1;
+                          return (
+                            <td
+                              key={d}
+                              className={`border-b border-l border-slate-100 p-1 ${d === DEMO_TODAY ? "bg-blue-50/40" : ""}`}
+                            >
+                              {list.length === 0 && !workDays.has(d) ? (
+                                <div className="flex h-[40px] items-center justify-center text-slate-300" aria-label="予定なし">
+                                  —
+                                </div>
+                              ) : list.length === 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setMemberCell({ memberId: m.id, date: d })}
+                                  aria-label={`${m.name} ${fmtMd(d)} 空き。割り当てる`}
+                                  className="flex h-[40px] w-full items-center justify-center rounded-md border border-dashed border-slate-200 text-[10px] text-slate-400 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                >
+                                  空き
+                                </button>
+                              ) : (
+                                <div className={`flex flex-col gap-1 rounded-md ${dup ? "bg-rose-50 p-1 ring-1 ring-rose-300" : ""}`}>
+                                  {dup && (
+                                    <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-700">
+                                      <TriangleAlert className="h-3 w-3" aria-hidden />
+                                      重複 {list.length}現場
+                                    </span>
+                                  )}
+                                  {list.map((e) => {
+                                    const meta = KIND_META[e.kind];
+                                    return (
+                                      <button
+                                        key={e.id}
+                                        type="button"
+                                        onClick={() => setOpenEntryId(e.id)}
+                                        className={`w-full rounded border px-1.5 py-1 text-left hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${meta.card}`}
+                                      >
+                                        <span className="block truncate text-[10px] font-semibold text-slate-800">
+                                          {shortName(projectById.get(e.projectId)?.name ?? "")}
+                                        </span>
+                                        <span className="block truncate text-[9px] text-slate-500">
+                                          {e.title} {e.start}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 凡例 */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+            <span className="font-semibold text-slate-700">工程タイプ</span>
+            {KIND_ORDER.map((k) => {
+              const meta = KIND_META[k];
+              const Icon = meta.icon;
+              return (
+                <span key={k} className="inline-flex items-center gap-1">
+                  <span className={`flex h-4 w-5 items-center justify-center rounded border ${meta.card}`}>
+                    <Icon className={`h-3 w-3 ${meta.icon_}`} aria-hidden />
+                  </span>
+                  {meta.label}
+                </span>
+              );
+            })}
+            <span className="ml-auto inline-flex items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-3 w-3 rounded-sm bg-white ring-2 ring-rose-400" aria-hidden />
+                人員不足
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <TriangleAlert className="h-3 w-3 text-amber-600" aria-hidden />
+                重複あり
+              </span>
+            </span>
+          </div>
+        </section>
+
+        {/* 右: 本日 + 競合・課題 */}
+        <aside className="flex flex-col gap-3">
+          <TodayCard entries={entries} projectById={projectById} onOpen={setOpenEntryId} />
+
+          <section
+            className={`rounded-lg border p-3 ${issueCount > 0 ? "border-rose-200 bg-rose-50/40" : "border-slate-200 bg-white"}`}
+            aria-labelledby="issues-heading"
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <h2 id="issues-heading" className="text-sm font-semibold text-slate-900">
+                未解決の競合・課題
+              </h2>
+              <span
+                className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white ${issueCount > 0 ? "bg-rose-600" : "bg-emerald-600"}`}
+                aria-label={`${issueCount}件`}
+              >
+                {issueCount}
+              </span>
+            </div>
+            {issueCount === 0 ? (
+              <p className="rounded-md bg-white px-2 py-3 text-center text-xs text-emerald-700">
+                今週の競合・人員不足はありません
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <IssueGroup
+                  tone="rose"
+                  title="ダブルブッキング"
+                  desc="同じ人が同じ日に複数現場へ入っています"
+                  count={bookings.length}
+                  defaultOpen
+                >
+                  {bookings.map((b) => (
+                    <BookingItem
+                      key={`${b.memberId}|${b.date}`}
+                      booking={b}
+                      memberName={memberById.get(b.memberId)?.name ?? b.memberId}
+                      entries={entries}
+                      projectById={projectById}
+                      onOpen={setOpenEntryId}
+                    />
+                  ))}
+                </IssueGroup>
+                <IssueGroup
+                  tone="amber"
+                  title="人員不足"
+                  desc="必要人数に割当が足りない予定があります"
+                  count={shortages.length}
+                  defaultOpen
+                >
+                  {shortages.map((s) => (
+                    <ShortageItem
+                      key={s.entryId}
+                      shortage={s}
+                      projectName={projectById.get(s.projectId)?.name ?? ""}
+                      onOpen={() => setOpenEntryId(s.entryId)}
+                    />
+                  ))}
+                </IssueGroup>
+              </div>
+            )}
+          </section>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              印刷
+            </button>
+            <button
+              type="button"
+              onClick={exportCsv}
+              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <Download className="h-3.5 w-3.5" />
+              CSV出力
+            </button>
+          </div>
+          <p className="text-center text-[10px] text-slate-400">デモ表示:変更は画面内のみで保存されません</p>
+        </aside>
+      </div>
+
+      {openEntry && (
+        <EntryDialog
+          entry={openEntry}
+          project={projectById.get(openEntry.projectId)}
+          members={members}
+          memberById={memberById}
+          weekEntries={entries.filter((e) => e.date === openEntry.date)}
+          projectById={projectById}
+          conflictIds={conflictMap.get(openEntry.id) ?? new Set()}
+          onClose={() => setOpenEntryId(null)}
+          onAssign={(memberId) => dispatch({ type: "assign", entryId: openEntry.id, memberIds: [memberId] })}
+          onUnassign={(memberId) => dispatch({ type: "unassign", entryId: openEntry.id, memberId })}
+          onRequired={(count) => dispatch({ type: "setRequired", entryId: openEntry.id, count })}
+        />
+      )}
+
+      {memberCell && (
+        <AssignDialog
+          title={`${memberById.get(memberCell.memberId)?.name ?? ""} さんを割り当て`}
+          memberIds={[memberCell.memberId]}
+          weekDates={weekDates}
+          initialDate={memberCell.date}
+          entries={entries}
+          projectById={projectById}
+          onClose={() => setMemberCell(null)}
+          onAssign={(entryId) => {
+            dispatch({ type: "assign", entryId, memberIds: [memberCell.memberId] });
+            setMemberCell(null);
+          }}
+        />
+      )}
+
+      {bulkOpen && (
+        <AssignDialog
+          title={`${selectedMembers.length}名を一括割り当て`}
+          memberIds={selectedMembers}
+          memberNames={selectedMembers.map((id) => memberById.get(id)?.name ?? id)}
+          weekDates={weekDates}
+          initialDate={weekDates.includes(DEMO_TODAY) ? DEMO_TODAY : weekStart}
+          entries={entries}
+          projectById={projectById}
+          onClose={() => setBulkOpen(false)}
+          onAssign={(entryId) => {
+            dispatch({ type: "assign", entryId, memberIds: selectedMembers });
+            setSelectedMembers([]);
+            setBulkOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
 
 /* ============================================================
-   左 panel: フィルター + コスト推移
+   予定カード(現場別ビューのセル)
    ============================================================ */
 
-function FilterPanel({
-  searchQuery,
-  onSearchChange,
-  workTypeFilter,
-  onWorkTypeChange,
-  statusFilters,
-  onStatusToggle,
+function EntryCard({
+  entry,
+  projectName,
+  dim,
+  short,
+  conflict,
+  onOpen,
 }: {
-  searchQuery: string;
-  onSearchChange: (v: string) => void;
-  workTypeFilter: string;
-  onWorkTypeChange: (v: string) => void;
-  statusFilters: Record<ProjectStatus, boolean>;
-  onStatusToggle: (s: ProjectStatus) => void;
+  entry: ScheduleEntry;
+  projectName: string;
+  dim: boolean;
+  short: boolean;
+  conflict: boolean;
+  onOpen: () => void;
+}) {
+  const meta = KIND_META[entry.kind];
+  const Icon = meta.icon;
+
+  if (entry.kind === "off") {
+    return (
+      <div className={`flex h-[62px] items-center justify-center rounded-md border text-[11px] text-slate-500 ${meta.card} ${dim ? "opacity-30" : ""}`}>
+        休工
+      </div>
+    );
+  }
+
+  const status = [short && `${entry.requiredCount - entry.memberIds.length}名不足`, conflict && "重複あり"]
+    .filter(Boolean)
+    .join("、");
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`${projectName} ${fmtMd(entry.date)} ${entry.title} ${entry.start}-${entry.end} 割当${entry.memberIds.length}名/必要${entry.requiredCount}名${status ? `(${status})` : ""}`}
+      className={`relative flex h-[62px] w-full flex-col justify-between rounded-md border px-1.5 py-1 text-left transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${meta.card} ${
+        short ? "ring-2 ring-rose-400" : ""
+      } ${dim ? "opacity-30" : ""}`}
+    >
+      <span className="flex min-w-0 items-center gap-1">
+        <Icon className={`h-3.5 w-3.5 flex-shrink-0 ${meta.icon_}`} aria-hidden />
+        <span className="truncate text-[11px] font-semibold text-slate-800">{entry.title}</span>
+      </span>
+      <span className="text-[10px] text-slate-500">
+        {entry.start}-{entry.end}
+      </span>
+      <span className="flex items-center justify-between gap-1">
+        <span
+          className={`inline-flex items-center gap-0.5 rounded-full px-1.5 text-[10px] font-semibold ${
+            short ? "bg-rose-600 text-white" : "bg-white text-slate-700"
+          }`}
+        >
+          <Users className="h-2.5 w-2.5" aria-hidden />
+          {entry.memberIds.length}/{entry.requiredCount}
+        </span>
+        {conflict && <TriangleAlert className="h-3.5 w-3.5 text-amber-600" aria-hidden />}
+      </span>
+    </button>
+  );
+}
+
+/* ============================================================
+   右パネル
+   ============================================================ */
+
+function TodayCard({
+  entries,
+  projectById,
+  onOpen,
+}: {
+  entries: ScheduleEntry[];
+  projectById: Map<string, ProjectRow>;
+  onOpen: (id: string) => void;
+}) {
+  const today = entries.filter((e) => e.date === DEMO_TODAY && isStaffable(e));
+  const people = new Set(today.flatMap((e) => e.memberIds)).size;
+  const missing = today.reduce((s, e) => s + Math.max(0, e.requiredCount - e.memberIds.length), 0);
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-3" aria-labelledby="today-heading">
+      <h2 id="today-heading" className="mb-2 text-sm font-semibold text-slate-900">
+        本日のスケジュール
+        <span className="ml-1 text-xs font-normal text-slate-500">
+          ({fmtMd(DEMO_TODAY)} {WEEKDAY[dayOfWeek(DEMO_TODAY)]})
+        </span>
+      </h2>
+      <div className="mb-3 grid grid-cols-3 divide-x divide-slate-100 rounded-md border border-slate-100 bg-slate-50 py-1.5 text-center">
+        <Stat label="稼働現場" value={today.length} unit="" />
+        <Stat label="稼働人員" value={people} unit="名" />
+        <Stat label="不足人数" value={missing} unit="名" alert={missing > 0} />
+      </div>
+      <div className="mb-1 text-[11px] font-semibold text-slate-600">主な予定</div>
+      <ul className="flex flex-col divide-y divide-slate-100">
+        {today.slice(0, 4).map((e) => {
+          const meta = KIND_META[e.kind];
+          const Icon = meta.icon;
+          return (
+            <li key={e.id}>
+              <button
+                type="button"
+                onClick={() => onOpen(e.id)}
+                className="flex w-full items-center gap-2 py-1.5 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <Icon className={`h-3.5 w-3.5 flex-shrink-0 ${meta.icon_}`} aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[11px] font-semibold text-slate-800">{e.title}</span>
+                  <span className="block truncate text-[10px] text-slate-500">
+                    {shortName(projectById.get(e.projectId)?.name ?? "")}
+                  </span>
+                </span>
+                <span className="text-[10px] text-slate-500">
+                  {e.start}-{e.end}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function IssueGroup({
+  tone,
+  title,
+  desc,
+  count,
+  defaultOpen,
+  children,
+}: {
+  tone: "rose" | "amber";
+  title: string;
+  desc: string;
+  count: number;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(!!defaultOpen && count > 0);
+  const color = tone === "rose" ? "text-rose-700" : "text-amber-700";
+  return (
+    <div className="rounded-md border border-slate-200 bg-white">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        disabled={count === 0}
+        className="flex w-full items-start gap-2 px-2 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-default"
+      >
+        <TriangleAlert className={`mt-0.5 h-4 w-4 flex-shrink-0 ${color}`} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className={`block text-xs font-semibold ${color}`}>{title}</span>
+          <span className="block text-[10px] text-slate-500">{desc}</span>
+        </span>
+        <span className={`text-xs font-semibold ${count > 0 ? color : "text-slate-400"}`}>{count}件</span>
+        {count > 0 && (
+          <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden />
+        )}
+      </button>
+      {open && count > 0 && <ul className="flex flex-col gap-1 border-t border-slate-100 p-1.5">{children}</ul>}
+    </div>
+  );
+}
+
+function BookingItem({
+  booking,
+  memberName,
+  entries,
+  projectById,
+  onOpen,
+}: {
+  booking: DoubleBooking;
+  memberName: string;
+  entries: ScheduleEntry[];
+  projectById: Map<string, ProjectRow>;
+  onOpen: (id: string) => void;
 }) {
   return (
-    <aside className="col-span-2 flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3">
-      <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-        <Filter className="h-4 w-4 text-slate-500" />
-        <h2 className="text-sm font-semibold text-slate-800">フィルター</h2>
+    <li className="rounded bg-rose-50 px-2 py-1.5 text-[11px]">
+      <div className="font-semibold text-slate-800">
+        {memberName}
+        <span className="ml-1 font-normal text-slate-500">
+          {fmtMd(booking.date)}({WEEKDAY[dayOfWeek(booking.date)]})
+        </span>
       </div>
+      <div className="mt-0.5 flex flex-wrap gap-1">
+        {booking.entryIds.map((id) => {
+          const e = entries.find((x) => x.id === id);
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onOpen(id)}
+              className="rounded border border-rose-200 bg-white px-1.5 py-0.5 text-[10px] text-rose-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              {shortName(projectById.get(e?.projectId ?? "")?.name ?? "")}
+            </button>
+          );
+        })}
+      </div>
+    </li>
+  );
+}
 
-      {/* 検索 */}
-      <div>
-        <label className="mb-1 block text-[11px] font-medium text-slate-600">
-          検索
-        </label>
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400"
-            aria-hidden
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="案件名 / 担当"
-            aria-label="検索"
-            className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-7 pr-2 text-xs text-slate-700 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
+function ShortageItem({
+  shortage,
+  projectName,
+  onOpen,
+}: {
+  shortage: Shortage;
+  projectName: string;
+  onOpen: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex w-full items-center gap-2 rounded bg-amber-50 px-2 py-1.5 text-left text-[11px] hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold text-slate-800">{projectName}</span>
+          <span className="text-[10px] text-slate-500">
+            {fmtMd(shortage.date)}({WEEKDAY[dayOfWeek(shortage.date)]}) 割当 {shortage.assigned}/{shortage.required}名
+          </span>
+        </span>
+        <span className="rounded-full bg-rose-600 px-1.5 text-[10px] font-semibold text-white">{shortage.missing}名不足</span>
+      </button>
+    </li>
+  );
+}
+
+/* ============================================================
+   予定の詳細ダイアログ(人員の入れ替え・必要人数の変更)
+   ============================================================ */
+
+function EntryDialog({
+  entry,
+  project,
+  members,
+  memberById,
+  weekEntries,
+  projectById,
+  conflictIds,
+  onClose,
+  onAssign,
+  onUnassign,
+  onRequired,
+}: {
+  entry: ScheduleEntry;
+  project: ProjectRow | undefined;
+  members: Member[];
+  memberById: Map<string, Member>;
+  /** 同じ日の全予定(他現場の割当状況を出すため) */
+  weekEntries: ScheduleEntry[];
+  projectById: Map<string, ProjectRow>;
+  conflictIds: Set<string>;
+  onClose: () => void;
+  onAssign: (memberId: string) => void;
+  onUnassign: (memberId: string) => void;
+  onRequired: (count: number) => void;
+}) {
+  const [q, setQ] = useState("");
+  const meta = KIND_META[entry.kind];
+  const Icon = meta.icon;
+  const missing = entry.requiredCount - entry.memberIds.length;
+  const team = entry.foremanId ? memberById.get(entry.foremanId)?.team : undefined;
+
+  /** その日、ほかの現場に入っているか */
+  const otherSite = (memberId: string) =>
+    weekEntries.find((e) => e.id !== entry.id && isStaffable(e) && e.memberIds.includes(memberId));
+
+  const candidates = members
+    .filter((m) => !entry.memberIds.includes(m.id))
+    .filter((m) => !q || `${m.name}${m.team}${m.role}`.includes(q))
+    .sort((a, b) => rank(a) - rank(b));
+  function rank(m: Member) {
+    const busy = otherSite(m.id) ? 2 : 0;
+    const sameTeam = m.team === team ? 0 : 1;
+    return busy + sameTeam;
+  }
+
+  return (
+    <Modal labelledBy="entry-dialog-title" onClose={onClose}>
+      <div className="flex items-start gap-2 border-b border-slate-100 px-4 py-3">
+        <span className={`flex h-8 w-8 items-center justify-center rounded-md border ${meta.card}`}>
+          <Icon className={`h-4 w-4 ${meta.icon_}`} aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] text-slate-500">
+            {meta.label}・{fmtMd(entry.date)}({WEEKDAY[dayOfWeek(entry.date)]}) {entry.start}-{entry.end}
+          </div>
+          <h2 id="entry-dialog-title" className="truncate text-base font-semibold text-slate-900">
+            {entry.title}
+          </h2>
         </div>
+        <IconButton label="閉じる" onClick={onClose}>
+          <X className="h-4 w-4" />
+        </IconButton>
       </div>
 
-      {/* 工種 */}
-      <div>
-        <label
-          htmlFor="schedule-worktype"
-          className="mb-1 flex items-center gap-1 text-[11px] font-medium text-slate-600"
-        >
-          <Wrench className="h-3 w-3" />
-          工種
-        </label>
-        <select
-          id="schedule-worktype"
-          value={workTypeFilter}
-          onChange={(e) => onWorkTypeChange(e.target.value)}
-          className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        >
-          <option value="all">すべて</option>
-          {WORK_TYPES.map((w) => (
-            <option key={w} value={w}>
-              {w}
-            </option>
-          ))}
-        </select>
-      </div>
+      <div className="max-h-[70vh] overflow-y-auto px-4 py-3">
+        <dl className="grid grid-cols-[72px_1fr] gap-x-2 gap-y-1 text-xs">
+          <dt className="text-slate-500">案件</dt>
+          <dd className="font-medium text-slate-800">{project?.name}</dd>
+          <dt className="text-slate-500">職長</dt>
+          <dd className="text-slate-800">{entry.foremanId ? memberById.get(entry.foremanId)?.name : "未設定"}</dd>
+          <dt className="text-slate-500">住所</dt>
+          <dd className="flex items-center gap-1 text-slate-800">
+            <MapPin className="h-3 w-3 text-slate-400" aria-hidden />
+            {project?.address}
+          </dd>
+        </dl>
 
-      {/* 状態 checkbox */}
-      <fieldset>
-        <legend className="mb-1.5 text-[11px] font-medium text-slate-600">
-          表示する状態
-        </legend>
-        <div className="flex flex-col gap-1.5">
-          {STATUS_OPTIONS.map((s) => {
-            const meta = STATUS_META[s];
+        {/* 必要人数 */}
+        <div className="mt-3 flex items-center gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
+          <span className="text-xs font-semibold text-slate-700">必要人数</span>
+          <div className="flex items-center gap-1">
+            <IconButton label="必要人数を減らす" onClick={() => onRequired(entry.requiredCount - 1)} disabled={entry.requiredCount <= 1}>
+              <Minus className="h-3.5 w-3.5" />
+            </IconButton>
+            <input
+              type="number"
+              min={1}
+              max={MAX_REQUIRED}
+              value={entry.requiredCount}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (Number.isFinite(n) && n > 0) onRequired(n);
+              }}
+              aria-label="必要人数"
+              className="w-12 rounded border border-slate-300 bg-white px-1 py-1 text-center text-sm font-semibold focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+            <IconButton label="必要人数を増やす" onClick={() => onRequired(entry.requiredCount + 1)} disabled={entry.requiredCount >= MAX_REQUIRED}>
+              <Plus className="h-3.5 w-3.5" />
+            </IconButton>
+            <span className="text-xs text-slate-600">名</span>
+          </div>
+          <span
+            role="status"
+            className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+              missing > 0 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
+            }`}
+          >
+            割当 {entry.memberIds.length}/{entry.requiredCount}名{missing > 0 ? `・${missing}名不足` : missing < 0 ? `・${-missing}名超過` : "・充足"}
+          </span>
+        </div>
+
+        {/* 割当済み */}
+        <h3 className="mb-1 mt-3 text-xs font-semibold text-slate-700">割り当て済み({entry.memberIds.length}名)</h3>
+        <ul className="flex flex-col gap-1">
+          {entry.memberIds.length === 0 && <li className="text-xs text-slate-400">まだ誰も割り当てられていません</li>}
+          {entry.memberIds.map((id) => {
+            const m = memberById.get(id);
+            const other = otherSite(id);
             return (
-              <label
-                key={s}
-                className="flex cursor-pointer items-center gap-2 text-xs text-slate-700 hover:text-slate-900"
-              >
-                <input
-                  type="checkbox"
-                  checked={statusFilters[s]}
-                  onChange={() => onStatusToggle(s)}
-                  className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                  aria-label={`状態: ${meta.label}`}
-                />
-                <span
-                  className={`h-2 w-2 flex-shrink-0 rounded-full ${meta.dot}`}
-                  aria-hidden
-                />
-                <span>{meta.label}</span>
-              </label>
+              <li key={id} className={`flex items-center gap-2 rounded-md border px-2 py-1.5 ${conflictIds.has(id) ? "border-rose-200 bg-rose-50" : "border-slate-100"}`}>
+                <Avatar name={m?.name ?? "?"} foreman={id === entry.foremanId} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-slate-800">
+                    {m?.name}
+                    {id === entry.foremanId && <span className="ml-1 text-[10px] font-normal text-blue-700">職長</span>}
+                  </span>
+                  <span className="block text-[10px] text-slate-500">
+                    {m?.role}・{m?.team}
+                  </span>
+                  {other && (
+                    <span className="flex items-center gap-0.5 text-[10px] font-semibold text-rose-700">
+                      <TriangleAlert className="h-3 w-3" aria-hidden />
+                      同日に「{shortName(projectById.get(other.projectId)?.name ?? "")}」にも入っています
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onUnassign(id)}
+                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                  <UserMinus className="h-3.5 w-3.5" aria-hidden />
+                  外す
+                </button>
+              </li>
             );
           })}
-        </div>
-      </fieldset>
+        </ul>
 
-      {/* 工種凡例 */}
-      <div className="border-t border-slate-100 pt-2">
-        <div className="mb-1.5 text-[11px] font-medium text-slate-600">工種凡例</div>
-        <ul className="flex flex-col gap-1">
-          {WORK_TYPES.map((w) => {
-            const c = WORK_TYPE_COLOR[w] ?? DEFAULT_WORK_TYPE_COLOR;
+        {/* 追加候補 */}
+        <div className="mb-1 mt-3 flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-slate-700">メンバーを追加</h3>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="名前・班で検索"
+              aria-label="メンバー検索"
+              className="w-40 rounded border border-slate-300 py-1 pl-6 pr-2 text-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+        <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+          {candidates.map((m) => {
+            const other = otherSite(m.id);
             return (
-              <li key={w} className="flex items-center gap-1.5 text-[10px] text-slate-600">
-                <span className={`h-1.5 w-1.5 rounded-full ${c.dot}`} aria-hidden />
-                <span className="truncate">{w}</span>
+              <li key={m.id} className="flex items-center gap-2 rounded-md border border-slate-100 px-2 py-1">
+                <Avatar name={m.name} foreman={m.role === "職長"} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs text-slate-800">
+                    {m.name}
+                    <span className="ml-1 text-[10px] text-slate-500">
+                      {m.role}・{m.team}
+                    </span>
+                  </span>
+                  {other ? (
+                    <span className="text-[10px] text-amber-700">この日は「{shortName(projectById.get(other.projectId)?.name ?? "")}」</span>
+                  ) : (
+                    <span className="text-[10px] text-emerald-700">この日は空き</span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onAssign(m.id)}
+                  className="inline-flex items-center gap-1 rounded bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden />
+                  入れる
+                </button>
               </li>
             );
           })}
         </ul>
       </div>
 
-      {/* チームコスト mini stats */}
-      <div className="mt-auto rounded-md border border-slate-200 bg-slate-50 p-2">
-        <div className="mb-1 text-[10px] font-medium text-slate-500">
-          チームコスト推移
-        </div>
-        <div className="flex items-baseline justify-between">
-          <span className="text-[11px] text-slate-700">入社</span>
-          <span className="text-[13px] font-semibold text-blue-600">68%</span>
-        </div>
-        <div className="mt-1 flex items-baseline justify-between">
-          <span className="text-[11px] text-slate-700">出勤率</span>
-          <span className="text-[13px] font-semibold text-emerald-600">92%</span>
-        </div>
-        <div className="mt-1 flex items-baseline justify-between">
-          <span className="text-[11px] text-slate-700">残業率</span>
-          <span className="text-[13px] font-semibold text-amber-600">8%</span>
-        </div>
-      </div>
-    </aside>
-  );
-}
-
-/* ============================================================
-   中央 panel: カレンダー(案件 × 週ビュー)
-   ============================================================ */
-
-function CalendarPanel({
-  weekDates,
-  projects,
-  today,
-}: {
-  weekDates: Date[];
-  projects: ProjectRow[];
-  today: Date;
-}) {
-  return (
-    <section className="col-span-7 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
-      {/* カレンダーヘッダー */}
-      <div className="flex items-center justify-between border-b border-slate-100 p-2">
-        <div className="flex items-center gap-2 text-xs text-slate-600">
-          <Calendar className="h-3.5 w-3.5" />
-          <span className="font-medium">案件 × 週ビュー</span>
-          <span className="text-slate-400">({projects.length} 件)</span>
-        </div>
-        <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
-          <span>セルクリックで配置詳細</span>
-        </div>
-      </div>
-
-      {/* テーブル */}
-      <div className="flex-1 overflow-auto">
-        <table className="w-full table-fixed text-xs">
-          <colgroup>
-            <col style={{ width: "180px" }} />
-            {weekDates.map((d) => (
-              <col key={d.toISOString()} />
-            ))}
-          </colgroup>
-          <thead className="sticky top-0 z-10 bg-slate-50">
-            <tr>
-              <th
-                scope="col"
-                className="border-b border-slate-200 px-2 py-1.5 text-left text-[11px] font-medium text-slate-700"
-              >
-                チーム / 案件
-              </th>
-              {weekDates.map((d) => {
-                const isToday = isSameDay(d, today);
-                const isWeekend = d.getDay() === 0 || d.getDay() === 6;
-                return (
-                  <th
-                    scope="col"
-                    key={d.toISOString()}
-                    className={`border-b border-l border-slate-200 px-1 py-1.5 text-center text-[11px] ${
-                      isToday
-                        ? "bg-blue-50 font-semibold text-blue-700"
-                        : isWeekend
-                          ? "bg-slate-100 text-slate-600"
-                          : "font-medium text-slate-700"
-                    }`}
-                  >
-                    <div>{`${d.getMonth() + 1}/${d.getDate()}`}</div>
-                    <div className="text-[9px] font-normal text-slate-500">
-                      {WEEKDAY_LABELS[(d.getDay() + 6) % 7]}
-                    </div>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {projects.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={weekDates.length + 1}
-                  className="px-3 py-6 text-center text-xs text-slate-500"
-                >
-                  該当する案件がありません
-                </td>
-              </tr>
-            ) : (
-              projects.map((p) => (
-                <ProjectRow_ key={p.id} project={p} weekDates={weekDates} today={today} />
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* フッター: 凡例 */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 bg-slate-50 px-2 py-1.5 text-[10px] text-slate-600">
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-2 w-2 rounded-sm bg-blue-100 ring-1 ring-blue-200" />
-          配置あり
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-2 w-2 rounded-sm bg-slate-100 ring-1 ring-slate-200" />
-          工期外
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block h-2 w-2 rounded-sm bg-blue-50 ring-1 ring-blue-300" />
-          本日
-        </span>
-        <span className="ml-auto">期間: 2026-05-25 〜 2026-05-31</span>
-      </div>
-    </section>
-  );
-}
-
-function ProjectRow_({
-  project,
-  weekDates,
-  today,
-}: {
-  project: ProjectRow;
-  weekDates: Date[];
-  today: Date;
-}) {
-  const meta = STATUS_META[project.status];
-  const workColor = WORK_TYPE_COLOR[project.workType] ?? DEFAULT_WORK_TYPE_COLOR;
-  const pStart = new Date(project.startedAt);
-  const pEnd = new Date(project.dueAt);
-
-  return (
-    <tr className="hover:bg-slate-50">
-      {/* 案件名セル */}
-      <th
-        scope="row"
-        className="border-b border-slate-100 bg-white px-2 py-1.5 text-left align-top"
-      >
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-1">
-            <span className={`h-1.5 w-1.5 rounded-full ${workColor.dot}`} aria-hidden />
-            <span className="truncate text-[11px] font-medium text-slate-800">
-              {project.name}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span
-              className={`rounded-full px-1.5 py-px text-[9px] font-medium ${meta.pill}`}
-            >
-              {meta.label}
-            </span>
-            <span className="truncate text-[9px] text-slate-500">
-              {project.workType}
-            </span>
-          </div>
-          <div className="text-[9px] text-slate-500">
-            {project.leader} / 計 {project.crew} 名
-          </div>
-        </div>
-      </th>
-
-      {/* 日付セル × 7 */}
-      {weekDates.map((d) => {
-        const isInRange = d >= pStart && d <= pEnd;
-        const isToday = isSameDay(d, today);
-        const isWeekend = d.getDay() === 0 || d.getDay() === 6;
-        const assignment = isInRange
-          ? generateMockAssignment(project, d)
-          : null;
-
-        return (
-          <td
-            key={d.toISOString()}
-            className={`border-b border-l border-slate-100 align-top ${
-              isToday
-                ? "bg-blue-50/40"
-                : isWeekend
-                  ? "bg-slate-50/50"
-                  : ""
-            }`}
-          >
-            {assignment ? (
-              <button
-                type="button"
-                aria-label={`${project.name} ${d.getMonth() + 1}/${d.getDate()} の配置 ${assignment.count}名`}
-                className={`flex w-full flex-col items-start gap-0.5 rounded-sm px-1.5 py-1 text-left transition-colors hover:brightness-95 ${workColor.bg}`}
-              >
-                <span className={`text-[9px] font-medium ${workColor.text} truncate w-full`}>
-                  {assignment.subType}
-                </span>
-                <div className="flex w-full items-center justify-between">
-                  <span className="text-[9px] text-slate-500">
-                    {`${d.getMonth() + 1}/${d.getDate()}`}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-0.5 rounded-full bg-white px-1 py-px text-[9px] font-semibold ${workColor.text}`}
-                  >
-                    <Users className="h-2 w-2" />
-                    {assignment.count}名
-                  </span>
-                </div>
-              </button>
-            ) : (
-              <div className="h-full min-h-[36px]" aria-hidden />
-            )}
-          </td>
-        );
-      })}
-    </tr>
-  );
-}
-
-/* ============================================================
-   右 panel: 本日のスケジュール + 未配置者
-   ============================================================ */
-
-function TodayPanel({
-  todaysProjects,
-  today,
-}: {
-  todaysProjects: ProjectRow[];
-  today: Date;
-}) {
-  const totalAssigned = todaysProjects.reduce((sum, p) => sum + Math.min(p.crew, 5), 0);
-
-  return (
-    <aside className="col-span-3 flex flex-col gap-3">
-      {/* 本日のスケジュール */}
-      <section className="rounded-lg border border-slate-200 bg-white p-3">
-        <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
-            <Calendar className="h-3.5 w-3.5 text-blue-600" />
-            本日のスケジュール
-          </h2>
-          <span className="text-[10px] text-slate-500">
-            {today.getMonth() + 1}/{today.getDate()}
-          </span>
-        </div>
-
-        {/* 当日 KPI */}
-        <div className="mb-2 grid grid-cols-3 gap-1.5">
-          <MiniKpi label="現場" value={todaysProjects.length} accent="text-blue-600" />
-          <MiniKpi label="人員" value={totalAssigned} accent="text-emerald-600" />
-          <MiniKpi label="未配置" value={UNASSIGNED_MEMBERS.length} accent="text-rose-600" />
-        </div>
-
-        {/* 当日案件リスト */}
-        <ul className="flex flex-col gap-1.5">
-          {todaysProjects.length === 0 ? (
-            <li className="rounded-md bg-slate-50 px-2 py-3 text-center text-[11px] text-slate-500">
-              本日の案件はありません
-            </li>
-          ) : (
-            todaysProjects.slice(0, 4).map((p) => {
-              const meta = STATUS_META[p.status];
-              const c = WORK_TYPE_COLOR[p.workType] ?? DEFAULT_WORK_TYPE_COLOR;
-              return (
-                <li
-                  key={p.id}
-                  className="flex items-center gap-2 rounded-md border border-slate-100 bg-slate-50 px-2 py-1.5"
-                >
-                  <span className={`h-2 w-2 flex-shrink-0 rounded-full ${c.dot}`} aria-hidden />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[11px] font-medium text-slate-800">
-                      {p.name}
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className={`rounded-full px-1 py-px text-[8px] font-medium ${meta.pill}`}>
-                        {meta.label}
-                      </span>
-                      <span className="text-[9px] text-slate-500">
-                        {p.leader} / {Math.min(p.crew, 5)}名
-                      </span>
-                    </div>
-                  </div>
-                </li>
-              );
-            })
-          )}
-        </ul>
-      </section>
-
-      {/* 未配置者 */}
-      <section className="rounded-lg border border-slate-200 bg-white p-3">
-        <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
-            <UserX className="h-3.5 w-3.5 text-rose-600" />
-            未配置者
-          </h2>
-          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
-            <AlertTriangle className="h-2.5 w-2.5" />
-            {UNASSIGNED_MEMBERS.length} 名
-          </span>
-        </div>
-        <ul className="flex flex-col gap-1.5">
-          {UNASSIGNED_MEMBERS.map((m) => (
-            <li
-              key={m.id}
-              className="flex items-center gap-2 rounded-md border border-rose-100 bg-rose-50/40 px-2 py-1.5"
-            >
-              <div
-                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-rose-100 text-[10px] font-semibold text-rose-700"
-                aria-hidden
-              >
-                {m.name.charAt(0)}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[11px] font-medium text-slate-800">
-                  {m.name}
-                </div>
-                <div className="truncate text-[9px] text-slate-500">
-                  {m.role} / {m.reason}
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* アクション: 印刷 + 配置ボード */}
-      <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5">
+        <span className="text-[10px] text-slate-400">デモ表示のため、変更は保存されません</span>
         <button
           type="button"
-          onClick={() => window.print()}
-          className="flex items-center justify-center gap-1 rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
+          onClick={onClose}
+          className="rounded-md bg-slate-800 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
         >
-          <Printer className="h-3.5 w-3.5" />
-          人員表を印刷
+          閉じる
         </button>
-        <Link
-          href="/pc/dispatch-map"
-          className="flex items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-        >
-          <ClipboardList className="h-3.5 w-3.5" />
-          配置マップへ
-        </Link>
       </div>
-    </aside>
+    </Modal>
   );
 }
 
-function MiniKpi({
+/* ============================================================
+   割り当てダイアログ(人別ビューの空き枠 / 一括割り当て)
+   ============================================================ */
+
+function AssignDialog({
+  title,
+  memberIds,
+  memberNames,
+  weekDates,
+  initialDate,
+  entries,
+  projectById,
+  onClose,
+  onAssign,
+}: {
+  title: string;
+  memberIds: string[];
+  memberNames?: string[];
+  weekDates: string[];
+  initialDate: string;
+  entries: ScheduleEntry[];
+  projectById: Map<string, ProjectRow>;
+  onClose: () => void;
+  onAssign: (entryId: string) => void;
+}) {
+  const [date, setDate] = useState(initialDate);
+  const options = entries.filter((e) => e.date === date && isStaffable(e));
+
+  return (
+    <Modal labelledBy="assign-dialog-title" onClose={onClose}>
+      <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3">
+        <h2 id="assign-dialog-title" className="flex-1 text-base font-semibold text-slate-900">
+          {title}
+        </h2>
+        <IconButton label="閉じる" onClick={onClose}>
+          <X className="h-4 w-4" />
+        </IconButton>
+      </div>
+      <div className="px-4 py-3">
+        {memberNames && <p className="mb-2 text-xs text-slate-600">対象: {memberNames.join("、")}</p>}
+        <div role="radiogroup" aria-label="日付" className="mb-3 flex flex-wrap gap-1">
+          {weekDates.map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="radio"
+              aria-checked={d === date}
+              onClick={() => setDate(d)}
+              className={`rounded-md border px-2 py-1 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                d === date ? "border-blue-600 bg-blue-600 font-semibold text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {fmtMd(d)}({WEEKDAY[dayOfWeek(d)]})
+            </button>
+          ))}
+        </div>
+        <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+          {options.length === 0 && <li className="py-4 text-center text-xs text-slate-400">この日の現場予定はありません</li>}
+          {options.map((e) => {
+            const meta = KIND_META[e.kind];
+            const Icon = meta.icon;
+            const already = memberIds.every((m) => e.memberIds.includes(m));
+            const missing = e.requiredCount - e.memberIds.length;
+            return (
+              <li key={e.id}>
+                <button
+                  type="button"
+                  disabled={already}
+                  onClick={() => onAssign(e.id)}
+                  className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${meta.card}`}
+                >
+                  <Icon className={`h-4 w-4 flex-shrink-0 ${meta.icon_}`} aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-semibold text-slate-800">
+                      {projectById.get(e.projectId)?.name}
+                    </span>
+                    <span className="block text-[10px] text-slate-500">
+                      {e.title} {e.start}-{e.end}
+                    </span>
+                  </span>
+                  <span className={`rounded-full px-1.5 text-[10px] font-semibold ${missing > 0 ? "bg-rose-600 text-white" : "bg-white text-slate-600"}`}>
+                    {already ? "割当済" : missing > 0 ? `${missing}名不足` : `${e.memberIds.length}/${e.requiredCount}名`}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Modal>
+  );
+}
+
+/* ============================================================
+   小さな部品
+   ============================================================ */
+
+/** アクセシブルなモーダル(Esc で閉じる / 開いたら中にフォーカス / 閉じたら元に戻す) */
+function Modal({ labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>("button, input")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "Tab" && ref.current) {
+        // フォーカスをダイアログ内に閉じ込める
+        const items = ref.current.querySelectorAll<HTMLElement>("button:not([disabled]), input");
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      prev?.focus();
+    };
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onMouseDown={onClose}>
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        onMouseDown={(e) => e.stopPropagation()}
+        className="w-full max-w-lg overflow-hidden rounded-xl bg-white shadow-xl"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function IconButton({
   label,
-  value,
-  accent,
+  onClick,
+  disabled,
+  children,
 }: {
   label: string;
-  value: number;
-  accent: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: ReactNode;
 }) {
   return (
-    <div className="rounded-md border border-slate-100 bg-slate-50 px-1.5 py-1 text-center">
-      <div className={`text-[15px] font-bold leading-none ${accent}`}>{value}</div>
-      <div className="mt-0.5 text-[9px] text-slate-500">{label}</div>
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      disabled={disabled}
+      className="flex h-7 w-7 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+    >
+      {children}
+    </button>
+  );
+}
+
+function FilterSelect({
+  id,
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col rounded-md border border-slate-200 px-2 py-0.5">
+      <label htmlFor={id} className="text-[9px] text-slate-500">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="max-w-[150px] border-0 bg-transparent p-0 pr-6 text-xs font-medium text-slate-800 focus:ring-0"
+      >
+        {children}
+      </select>
     </div>
+  );
+}
+
+function ViewToggle({
+  active,
+  onClick,
+  icon: Icon,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: LucideIcon;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+        active ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"
+      }`}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden />
+      {children}
+    </button>
+  );
+}
+
+function Avatar({ name, foreman }: { name: string; foreman?: boolean }) {
+  return (
+    <span
+      className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+        foreman ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"
+      }`}
+      aria-hidden
+    >
+      {name.charAt(0)}
+    </span>
+  );
+}
+
+function Stat({ label, value, unit, alert }: { label: string; value: number; unit: string; alert?: boolean }) {
+  return (
+    <div>
+      <div className="text-[10px] text-slate-500">{label}</div>
+      <div className={`text-lg font-bold leading-tight ${alert ? "text-rose-600" : "text-slate-900"}`}>
+        {value}
+        <span className="ml-0.5 text-[10px] font-normal">{unit}</span>
+      </div>
+    </div>
+  );
+}
+
+function EmptyRow({ cols, children }: { cols: number; children: ReactNode }) {
+  return (
+    <tr>
+      <td colSpan={cols} className="px-3 py-10 text-center text-xs text-slate-500">
+        {children}
+      </td>
+    </tr>
   );
 }
 
@@ -691,45 +1393,27 @@ function MiniKpi({
    ヘルパー
    ============================================================ */
 
-function isSameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
+function dayOfWeek(ymd: string): number {
+  return new Date(`${ymd}T00:00:00`).getDay();
 }
 
-function formatYmd(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+function fmtMd(ymd: string): string {
+  const [, m, d] = ymd.split("-");
+  return `${Number(m)}/${Number(d)}`;
 }
 
-/** モック配置生成: 案件 + 日付から擬似的に subType / count を生成 */
-function generateMockAssignment(
-  project: ProjectRow,
-  date: Date,
-): { subType: string; count: number } | null {
-  // 週末は配置なし(土日)
-  if (date.getDay() === 0 || date.getDay() === 6) return null;
+function fmtFull(ymd: string): string {
+  return `${ymd.replaceAll("-", "/")} (${WEEKDAY[dayOfWeek(ymd)]})`;
+}
 
-  // 工種に対応する subType
-  const subTypeMap: Record<string, string[]> = {
-    給排水工事: ["給水管布設", "排水接続", "継手作業"],
-    給湯設備工事: ["給湯配管", "ボイラー設置", "保温工事"],
-    排水管工事: ["管路掘削", "管渠敷設", "復旧作業"],
-    配管点検工事: ["点検作業", "圧力試験", "報告書作成"],
-    改修工事: ["既設撤去", "新設配管", "復旧工事"],
-    ガス配管工事: ["ガス管敷設", "気密試験", "接続作業"],
-  };
-  const subTypes = subTypeMap[project.workType] ?? ["作業"];
+/** 表の中で長い案件名を短くする(「仙台駅前ビル給排水改修」→「仙台駅前ビル」) */
+function shortName(name: string): string {
+  const m = name.match(/^(.+?)(給排水|給湯|配管|排水|空調|改修|スプリンクラー|新築)/);
+  return m?.[1] && m[1].length >= 2 ? m[1] : name.slice(0, 8);
+}
 
-  // project.id + date.getDate() から決定的に選択
-  const idNum = parseInt(project.id.replace(/\D/g, ""), 10) || 1;
-  const dayNum = date.getDate();
-  const subType = subTypes[(idNum + dayNum) % subTypes.length] ?? subTypes[0]!;
-  const count = Math.max(2, Math.min(project.crew, 3 + ((idNum + dayNum) % Math.max(1, project.crew - 2))));
-
-  return { subType, count };
+/** デモ用の天気(日付から決定的に決める) */
+function weatherIcon(ymd: string): LucideIcon {
+  const n = Number(ymd.slice(-2));
+  return n % 3 === 0 ? Cloud : n % 3 === 1 ? Sun : CloudSun;
 }
