@@ -23,6 +23,8 @@ import {
   CreateEntrySchema,
   CreatePeriodSchema,
   EntryIdSchema,
+  RenameColorLabelSchema,
+  SetColorSchema,
   SetRequiredSchema,
   TransferSchema,
   UnassignSchema,
@@ -171,6 +173,7 @@ export async function createScheduleEntry(raw: unknown): Promise<ScheduleActionR
       required_count: input.kind === "off" ? 0 : input.requiredCount,
       foreman_id: input.foremanId,
       memo: input.memo || null,
+      color_slot: input.colorSlot,
       created_by: auth.session.userId,
     },
     { onConflict: "id", ignoreDuplicates: true },
@@ -234,6 +237,7 @@ export async function createScheduleEntriesForPeriod(
         required_count: isOff ? 0 : input.requiredCount,
         foreman_id: input.foremanId,
         memo: input.memo || null,
+        color_slot: input.colorSlot,
         created_by: auth.session.userId,
       })),
       { onConflict: "tenant_id,project_id,work_date", ignoreDuplicates: true },
@@ -279,6 +283,75 @@ export async function createScheduleEntriesForPeriod(
   }
   revalidatePath(SCHEDULE_PATH);
   return { ok: true, created: createdIds.length, skipped: input.days.length - createdIds.length };
+}
+
+/**
+ * 予定の色ラベルを変える。
+ * applyToSameTitle のときは、同じ案件・同じタイトルの予定すべてを同じ色にする
+ * (予定は 1 日 1 件なので、期間で作った予定の色を 1 回で変えられるようにするため)。
+ * 1 文の update で完結し、何度実行しても同じ結果になる。
+ */
+export async function setScheduleEntryColor(raw: unknown): Promise<ScheduleActionResult> {
+  const auth = await authorize();
+  if ("error" in auth) return fail(auth.error);
+  const parsed = SetColorSchema.safeParse(raw);
+  if (!parsed.success) return fail("色ラベルの指定が正しくありません。");
+  const { entryId, colorSlot, applyToSameTitle } = parsed.data;
+
+  const supabase = await createClient();
+  const target = await supabase
+    .from("schedule_entries")
+    .select("id, project_id, title")
+    .eq("id", entryId)
+    .eq("tenant_id", auth.session.tenantId)
+    .maybeSingle();
+  if (target.error) return fail("色ラベルを保存できませんでした。", target.error);
+  if (!target.data) return fail("対象の予定が見つかりません。");
+
+  let query = supabase
+    .from("schedule_entries")
+    .update({ color_slot: colorSlot })
+    .eq("tenant_id", auth.session.tenantId);
+  query = applyToSameTitle
+    ? query.eq("project_id", target.data.project_id as string).eq("title", target.data.title as string)
+    : query.eq("id", entryId);
+  const { data, error } = await query.select("id");
+  if (error) return fail("色ラベルを保存できませんでした。", error);
+
+  await audit(auth.session, "schedule.color_changed", entryId, {
+    colorSlot,
+    applyToSameTitle,
+    updated: data?.length ?? 0,
+  });
+  revalidatePath(SCHEDULE_PATH);
+  return { ok: true };
+}
+
+/**
+ * 色ラベルの名前を付け替える(テナント全体で共通)。
+ * 空の名前 = 付け替えを消して、初期の名前に戻す。upsert / delete なので何度実行しても同じ結果。
+ */
+export async function renameScheduleColorLabel(raw: unknown): Promise<ScheduleActionResult> {
+  const auth = await authorize();
+  if ("error" in auth) return fail(auth.error);
+  const parsed = RenameColorLabelSchema.safeParse(raw);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "色ラベルの名前が正しくありません。");
+  const { slot, name } = parsed.data;
+
+  const supabase = await createClient();
+  const { error } =
+    name === ""
+      ? await supabase.from("schedule_color_labels").delete().eq("tenant_id", auth.session.tenantId).eq("slot", slot)
+      : await supabase
+          .from("schedule_color_labels")
+          .upsert(
+            { tenant_id: auth.session.tenantId, slot, name, updated_by: auth.session.userId },
+            { onConflict: "tenant_id,slot" },
+          );
+  if (error) return fail("色ラベルの名前を保存できませんでした。", error);
+
+  revalidatePath(SCHEDULE_PATH);
+  return { ok: true };
 }
 
 export async function deleteScheduleEntry(raw: unknown): Promise<ScheduleActionResult> {

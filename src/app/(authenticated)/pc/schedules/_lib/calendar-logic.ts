@@ -62,6 +62,8 @@ export type CalendarBar = {
   lane: number;
   /** 押したときに開く予定(帯の最初の日) */
   entryId: string;
+  /** 色ラベルの番号(null = 未設定) */
+  colorSlot: number | null;
 };
 
 /**
@@ -89,10 +91,10 @@ export function buildWeekBars(
     let current: Run | null = null;
     for (const e of list) {
       const c = col.get(e.date)!;
-      if (current && current.endCol === c - 1 && current.title === e.title) {
+      if (current && current.endCol === c - 1 && current.title === e.title && current.colorSlot === e.colorSlot) {
         current.endCol = c;
       } else {
-        current = { key: `${projectId}|${e.date}`, projectId, title: e.title, startCol: c, endCol: c, entryId: e.id };
+        current = { key: `${projectId}|${e.date}`, projectId, title: e.title, startCol: c, endCol: c, entryId: e.id, colorSlot: e.colorSlot };
         runs.push(current);
       }
     }

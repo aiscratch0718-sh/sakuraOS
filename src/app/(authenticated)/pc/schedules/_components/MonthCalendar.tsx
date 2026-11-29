@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import type { Member, ScheduleEntry, Site } from "@/features/schedules/types";
 import { addDays } from "../_data/mock-schedules";
 import { buildWeekBars, calendarGridStart, calendarWeeks } from "../_lib/calendar-logic";
-import { siteColor } from "../_lib/site-colors";
+import { entryColor } from "../_lib/site-colors";
 import { entryTipData, fmtTipDate, useEntryTip } from "./EntryTooltip";
 
 const WEEKDAY = ["日", "月", "火", "水", "木", "金", "土"];
@@ -103,7 +103,7 @@ export function MonthCalendar({
                 {week.bars.map((bar) => {
                   const name = siteById.get(bar.projectId)?.name ?? "(案件名なし)";
                   const label = bar.title && bar.title !== name ? `${name} ${bar.title}` : name;
-                  const color = siteColor(bar.projectId);
+                  const color = entryColor(bar);
                   return (
                     <button
                       key={bar.key}

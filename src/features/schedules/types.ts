@@ -57,6 +57,8 @@ export type ScheduleEntry = {
   memberIds: string[];
   status: EntryStatus;
   memo: string;
+  /** 色ラベルの番号(1〜30)。null = 未設定(案件ごとの自動の色で表示)。定義は color-labels.ts */
+  colorSlot: number | null;
 };
 
 /** "live" = Supabase のテーブルから読み書き / "demo" = テーブル未作成のため見本データ(保存なし) */

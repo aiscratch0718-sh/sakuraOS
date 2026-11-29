@@ -142,7 +142,7 @@ export function buildMockEntries(projects: ProjectRow[]): ScheduleEntry[] {
         entries.push({
           id, projectId: p.id, date, kind: "off", title: "休工",
           start: "", end: "", requiredCount: 0, foremanId: null, memberIds: [],
-          status: "planned", memo: "",
+          status: "planned", memo: "", colorSlot: null,
         });
         return;
       }
@@ -162,6 +162,7 @@ export function buildMockEntries(projects: ProjectRow[]): ScheduleEntry[] {
         memberIds: teamIds.slice(0, required),
         status: date < DEMO_TODAY ? "done" : "planned",
         memo: "",
+        colorSlot: null,
       });
     });
   }

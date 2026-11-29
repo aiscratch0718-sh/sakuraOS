@@ -149,7 +149,8 @@ export type ScheduleAction =
   | { type: "delete"; entryId: string }
   | { type: "assign"; entryId: string; memberIds: string[] }
   | { type: "unassign"; entryId: string; memberId: string }
-  | { type: "setRequired"; entryId: string; count: number };
+  | { type: "setRequired"; entryId: string; count: number }
+  | { type: "setColor"; entryIds: string[]; colorSlot: number | null };
 
 export function scheduleReducer(state: ScheduleEntry[], action: ScheduleAction): ScheduleEntry[] {
   if (action.type === "reset") return action.entries;
@@ -161,6 +162,10 @@ export function scheduleReducer(state: ScheduleEntry[], action: ScheduleAction):
     return exists ? state : [...state, action.entry];
   }
   if (action.type === "delete") return state.filter((e) => e.id !== action.entryId);
+  if (action.type === "setColor") {
+    const ids = new Set(action.entryIds);
+    return state.map((e) => (ids.has(e.id) && e.colorSlot !== action.colorSlot ? { ...e, colorSlot: action.colorSlot } : e));
+  }
   return state.map((e) => {
     if (e.id !== action.entryId || !isStaffable(e)) return e;
     switch (action.type) {

@@ -10,6 +10,7 @@
 import { createClient } from "@/lib/supabase/server";
 import type { SessionContext } from "@/server/auth/session";
 import type { EntryKind, EntryStatus, Member, ScheduleEntry, Site } from "./types";
+import { isColorSlot, type ColorLabelNames } from "./color-labels";
 
 type EntryRow = {
   id: string;
@@ -24,6 +25,7 @@ type EntryRow = {
   status: EntryStatus;
   address: string | null;
   memo: string | null;
+  color_slot?: number | null;
   schedule_assignments: { profile_id: string }[] | null;
 };
 
@@ -31,6 +33,8 @@ export type ScheduleWeekData = {
   sites: Site[];
   members: Member[];
   entries: ScheduleEntry[];
+  /** 付け替えた色ラベルの名前(番号 → 名前) */
+  labelNames: ColorLabelNames;
 };
 
 /** PostgREST / Postgres の「テーブルが無い」エラーか */
@@ -50,16 +54,19 @@ export async function loadScheduleWeek(
 ): Promise<ScheduleWeekData | null> {
   const supabase = await createClient();
 
-  const [entriesRes, projectsRes, membersRes] = await Promise.all([
+  const ENTRY_COLUMNS =
+    "id, project_id, work_date, kind, title, start_time, end_time, required_count, foreman_id, status, address, memo, schedule_assignments(profile_id)";
+  const selectEntries = (columns: string) =>
     supabase
       .from("schedule_entries")
-      .select(
-        "id, project_id, work_date, kind, title, start_time, end_time, required_count, foreman_id, status, address, memo, schedule_assignments(profile_id)",
-      )
+      .select(columns)
       .eq("tenant_id", session.tenantId)
       .gte("work_date", weekStart)
       .lte("work_date", weekEnd)
-      .order("work_date"),
+      .order("work_date");
+
+  const [entriesWithColor, projectsRes, membersRes, labelsRes] = await Promise.all([
+    selectEntries(`${ENTRY_COLUMNS}, color_slot`),
     supabase
       .from("projects")
       .select("id, name, status")
@@ -72,7 +79,15 @@ export async function loadScheduleWeek(
       .eq("tenant_id", session.tenantId)
       .in("role", ["leader", "worker"])
       .order("display_name"),
+    supabase.from("schedule_color_labels").select("slot, name").eq("tenant_id", session.tenantId),
   ]);
+
+  // migration 0015(色ラベル)がまだ適用されていない環境でも画面が開くように、
+  // color_slot 列が無いというエラーのときだけ、色ラベルなしで読み直す
+  const entriesRes =
+    entriesWithColor.error && /color_slot/.test(entriesWithColor.error.message ?? "")
+      ? await selectEntries(ENTRY_COLUMNS)
+      : entriesWithColor;
 
   if (isMissingTable(entriesRes.error)) return null;
   if (entriesRes.error) throw new Error(`予定の読み込みに失敗しました: ${entriesRes.error.message}`);
@@ -102,6 +117,7 @@ export async function loadScheduleWeek(
     memberIds: (r.schedule_assignments ?? []).map((a) => a.profile_id),
     status: r.status,
     memo: r.memo ?? "",
+    colorSlot: isColorSlot(r.color_slot) ? r.color_slot : null,
   }));
 
   // 現場ごとの住所・職長は「その週の予定」から拾う(projects に列が無いため)
@@ -117,5 +133,11 @@ export async function loadScheduleWeek(
     };
   });
 
-  return { sites, members, entries };
+  // 色ラベルの名前。表がまだ無い(0015 未適用)ときはエラーになるが、初期の名前で表示できるので無視する
+  const labelNames: ColorLabelNames = {};
+  for (const row of labelsRes.error ? [] : labelsRes.data ?? []) {
+    if (isColorSlot(row.slot)) labelNames[row.slot] = row.name as string;
+  }
+
+  return { sites, members, entries, labelNames };
 }

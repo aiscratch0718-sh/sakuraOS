@@ -35,7 +35,9 @@ import { addDays } from "./_data/mock-schedules";
 import { PlacementBoard } from "./_components/board/PlacementBoard";
 import { MonthCalendar } from "./_components/MonthCalendar";
 import { mondayOf, shiftMonth } from "./_lib/calendar-logic";
-import { siteColor } from "./_lib/site-colors";
+import { entryColor } from "./_lib/site-colors";
+import { colorLabelName, type ColorLabelNames } from "@/features/schedules/color-labels";
+import { ColorLabelChip, ColorLabelFilter, ColorLabelSelect } from "./_components/ColorLabelPicker";
 import { entryTipData, fmtTipDate, useEntryTip } from "./_components/EntryTooltip";
 import { scheduleFont } from "./_lib/schedule-font";
 import type {
@@ -49,6 +51,8 @@ import type {
 import {
   assignScheduleMembers,
   createScheduleEntriesForPeriod,
+  renameScheduleColorLabel,
+  setScheduleEntryColor,
   deleteScheduleEntry,
   setScheduleRequiredCount,
   transferScheduleMember,
@@ -115,6 +119,7 @@ export function SchedulesClient({
   sites,
   members,
   initialEntries,
+  labelNames,
   month,
   initialDay,
   initialView = "site",
@@ -130,6 +135,8 @@ export function SchedulesClient({
   sites: Site[];
   members: Member[];
   initialEntries: ScheduleEntry[];
+  /** 付け替えた色ラベルの名前(番号 → 名前) */
+  labelNames: ColorLabelNames;
   /** カレンダーで表示する月(YYYY-MM) */
   month: string;
   /** 人員割当(手配表・日)で最初に開く日。指定なしは今日(週外なら週の初日) */
@@ -148,6 +155,12 @@ export function SchedulesClient({
   useEffect(() => {
     dispatch({ type: "reset", entries: initialEntries });
   }, [initialEntries]);
+
+  // 色ラベルの名前。付け替えは画面に先に反映し、保存に失敗したらサーバーの値に戻す
+  const [labels, setLabels] = useState<ColorLabelNames>(labelNames);
+  useEffect(() => setLabels(labelNames), [labelNames]);
+  /** 色ラベルでの絞り込み(番号の集合。0 = 未設定。空 = すべて表示) */
+  const [labelFilter, setLabelFilter] = useState<Set<number>>(new Set());
 
   const [isSaving, startSaving] = useTransition();
   // ホワイトボードのマスにカーソルを合わせたときの詳細(手配表・カレンダーと同じ表示)
@@ -278,14 +291,49 @@ export function SchedulesClient({
   const conflictMap = useMemo(() => conflictMembersByEntry(bookings), [bookings]);
   const shortageIds = useMemo(() => new Set(shortages.map((s) => s.entryId)), [shortages]);
 
+  // 色ラベルで絞り込んだ「表示用」の予定。不足・競合の警告は絞り込みに関係なく全件で計算する(見落とし防止)
+  const matchesLabel = (e: ScheduleEntry) => labelFilter.size === 0 || labelFilter.has(e.colorSlot ?? 0);
+  const shownWeekEntries = useMemo(
+    () => (labelFilter.size === 0 ? weekEntries : weekEntries.filter((e) => labelFilter.has(e.colorSlot ?? 0))),
+    [weekEntries, labelFilter],
+  );
+  const usedSlots = useMemo(() => new Set(entries.map((e) => e.colorSlot ?? 0)), [entries]);
+
   // 案件 → 日付 → 予定
   const entryIndex = useMemo(() => {
     const map = new Map<string, ScheduleEntry>();
-    for (const e of weekEntries) map.set(`${e.projectId}|${e.date}`, e);
+    for (const e of shownWeekEntries) map.set(`${e.projectId}|${e.date}`, e);
     return map;
-  }, [weekEntries]);
+  }, [shownWeekEntries]);
 
-  const memberDayIndex = useMemo(() => entriesByMemberDay(weekEntries), [weekEntries]);
+  const memberDayIndex = useMemo(() => entriesByMemberDay(shownWeekEntries), [shownWeekEntries]);
+  // 絞り込み中でも「本当に空いているか」を判定できるよう、全件の索引も持つ
+  const memberDayIndexAll = useMemo(() => entriesByMemberDay(weekEntries), [weekEntries]);
+
+  /** 色ラベルの名前を付け替える(空 = 初期の名前に戻す) */
+  const renameLabel = (slot: number, name: string) => {
+    const before = labels;
+    setLabels((prev) => {
+      const next = { ...prev };
+      if (name) next[slot] = name;
+      else delete next[slot];
+      return next;
+    });
+    setSaveError(null);
+    if (mode === "demo") return;
+    startSaving(async () => {
+      let result: ScheduleActionResult;
+      try {
+        result = await renameScheduleColorLabel({ slot, name });
+      } catch {
+        result = { ok: false, error: "通信に失敗しました。もう一度お試しください。" };
+      }
+      if (!result.ok) {
+        setLabels(before);
+        setSaveError(result.error);
+      }
+    });
+  };
 
   const leaders = useMemo(
     () => Array.from(new Set(weekEntries.map((e) => projectById.get(e.projectId)?.leader).filter(Boolean))) as string[],
@@ -301,12 +349,13 @@ export function SchedulesClient({
       .filter((p) => projectFilter === "all" || p.id === projectFilter)
       .filter((p) => leaderFilter === "all" || p.leader === leaderFilter)
       .filter((p) => kindFilter === "all" || weekEntries.some((e) => e.projectId === p.id && e.kind === kindFilter))
+      .filter((p) => labelFilter.size === 0 || shownWeekEntries.some((e) => e.projectId === p.id))
       .filter(
         (p) =>
           !issuesOnly ||
           weekEntries.some((e) => e.projectId === p.id && (shortageIds.has(e.id) || conflictMap.has(e.id))),
       );
-  }, [weekEntries, projectById, projectFilter, leaderFilter, kindFilter, issuesOnly, shortageIds, conflictMap]);
+  }, [weekEntries, shownWeekEntries, labelFilter, projectById, projectFilter, leaderFilter, kindFilter, issuesOnly, shortageIds, conflictMap]);
 
   // 人別の行
   const doubleBookedMembers = useMemo(() => new Set(bookings.map((b) => b.memberId)), [bookings]);
@@ -472,6 +521,9 @@ export function SchedulesClient({
           </IconButton>
         </div>
 
+        {view !== "board" && (
+          <ColorLabelFilter value={labelFilter} names={labels} usedSlots={usedSlots} onChange={setLabelFilter} />
+        )}
         {(view === "site" || view === "member") && (
         <>
         <FilterSelect id="sch-project" label="案件" value={projectFilter} onChange={setProjectFilter}>
@@ -533,7 +585,7 @@ export function SchedulesClient({
           today={today}
           sites={sites}
           members={members}
-          entries={entries}
+          entries={labelFilter.size === 0 ? entries : entries.filter(matchesLabel)}
           onOpenEntry={setOpenEntryId}
           onOpenDay={openDay}
         />
@@ -696,6 +748,7 @@ export function SchedulesClient({
                                   entry={e}
                                   projectName={p.name}
                                   memberById={memberById}
+                                  labelSuffix={e.colorSlot ? `(${colorLabelName(e.colorSlot, labels)})` : ""}
                                   dim={dim}
                                   short={shortageIds.has(e.id)}
                                   conflict={conflictMap.has(e.id)}
@@ -759,7 +812,12 @@ export function SchedulesClient({
                               key={d}
                               className={`border-b border-l border-[#ededed] p-1 ${d === today ? "bg-[#e5f3ef]/40" : ""}`}
                             >
-                              {list.length === 0 && !workDays.has(d) ? (
+                              {list.length === 0 && (memberDayIndexAll.get(`${m.id}|${d}`)?.length ?? 0) > 0 ? (
+                                // 予定はあるが、色ラベルの絞り込みで隠れている。「空き」と見せない
+                                <div className="flex h-[44px] items-center justify-center text-[11px] text-[#8c8c8c]">
+                                  絞り込み外
+                                </div>
+                              ) : list.length === 0 && !workDays.has(d) ? (
                                 <div className="flex h-[44px] items-center justify-center text-[#cfcfcf]" aria-label="予定なし">
                                   —
                                 </div>
@@ -783,7 +841,7 @@ export function SchedulesClient({
                                   )}
                                   {list.map((e) => {
                                     // マスは案件の色で塗る(どの現場に入っているかを色でも追えるように)
-                                    const color = siteColor(e.projectId);
+                                    const color = entryColor(e);
                                     return (
                                       <button
                                         key={e.id}
@@ -792,7 +850,7 @@ export function SchedulesClient({
                                         {...whiteboardTip.triggerProps(() =>
                                           entryTipData(
                                             e,
-                                            `${projectById.get(e.projectId)?.name ?? ""} ${e.title}`,
+                                            `${projectById.get(e.projectId)?.name ?? ""} ${e.title}${e.colorSlot ? `(${colorLabelName(e.colorSlot, labels)})` : ""}`,
                                             fmtTipDate(e.date),
                                             memberById,
                                           ),
@@ -960,6 +1018,22 @@ export function SchedulesClient({
           weekEntries={entries.filter((e) => e.date === openEntry.date)}
           projectById={projectById}
           conflictIds={conflictMap.get(openEntry.id) ?? new Set()}
+          labelNames={labels}
+          onRenameLabel={renameLabel}
+          sameTitleCount={
+            entries.filter((e) => e.projectId === openEntry.projectId && e.title === openEntry.title).length
+          }
+          onColor={(colorSlot, applyToSameTitle) => {
+            // 画面には、読み込んである範囲の該当分を先に反映する(範囲外の日は保存後の再読み込みで反映)
+            const entryIds = applyToSameTitle
+              ? entries
+                  .filter((e) => e.projectId === openEntry.projectId && e.title === openEntry.title)
+                  .map((e) => e.id)
+              : [openEntry.id];
+            mutate({ type: "setColor", entryIds, colorSlot }, () =>
+              setScheduleEntryColor({ entryId: openEntry.id, colorSlot, applyToSameTitle }),
+            );
+          }}
           canEdit={canEdit}
           onClose={() => setOpenEntryId(null)}
           onAssign={(memberId) =>
@@ -1029,6 +1103,8 @@ export function SchedulesClient({
           weekDates={weekDates}
           initial={addTarget}
           existing={entries}
+          labelNames={labels}
+          onRenameLabel={renameLabel}
           onClose={() => setAddTarget(null)}
           onCreate={(created) => {
             setAddTarget(null);
@@ -1048,6 +1124,7 @@ export function SchedulesClient({
                   requiredCount: first.requiredCount,
                   foremanId: first.foremanId,
                   memo: first.memo,
+                  colorSlot: first.colorSlot,
                   days: created.map((entry) => ({ id: entry.id, date: entry.date })),
                 });
                 // 表示中の範囲の外にすでに予定があった日は、保存のときに飛ばされる。黙って終わらせず件数を伝える
@@ -1074,6 +1151,7 @@ function EntryCard({
   entry,
   projectName,
   memberById,
+  labelSuffix,
   dim,
   short,
   conflict,
@@ -1082,6 +1160,8 @@ function EntryCard({
   entry: ScheduleEntry;
   projectName: string;
   memberById: Map<string, Member>;
+  /** 色ラベルの名前(付いているとき「(製造部)」の形。無ければ空) */
+  labelSuffix: string;
   dim: boolean;
   short: boolean;
   conflict: boolean;
@@ -1110,10 +1190,10 @@ function EntryCard({
       type="button"
       onClick={onOpen}
       {...tip.triggerProps(() =>
-        entryTipData(entry, `${projectName} ${entry.title}`, fmtTipDate(entry.date), memberById),
+        entryTipData(entry, `${projectName} ${entry.title}${labelSuffix}`, fmtTipDate(entry.date), memberById),
       )}
       aria-label={`${projectName} ${fmtMd(entry.date)} ${entry.title} ${entry.start}-${entry.end} 割当${entry.memberIds.length}名/必要${entry.requiredCount}名${status ? `(${status})` : ""}`}
-      style={{ borderTopColor: siteColor(entry.projectId).bg }}
+      style={{ borderTopColor: entryColor(entry).bg }}
       className={`relative flex h-[76px] w-full flex-col justify-between rounded-lg border border-t-4 border-[#e2e2e2] bg-white px-1.5 py-1 text-left transition hover:bg-[#f5f6f5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] ${
         short ? "ring-2 ring-[#e5484d]" : ""
       } ${dim ? "opacity-30" : ""}`}
@@ -1331,6 +1411,10 @@ function EntryDialog({
   weekEntries,
   projectById,
   conflictIds,
+  labelNames,
+  onRenameLabel,
+  sameTitleCount,
+  onColor,
   canEdit,
   onClose,
   onAssign,
@@ -1347,6 +1431,11 @@ function EntryDialog({
   weekEntries: ScheduleEntry[];
   projectById: Map<string, Site>;
   conflictIds: Set<string>;
+  labelNames: ColorLabelNames;
+  onRenameLabel: (slot: number, name: string) => void;
+  /** 読み込んである範囲で、同じ案件・同じタイトルの予定が何件あるか(この予定を含む) */
+  sameTitleCount: number;
+  onColor: (colorSlot: number | null, applyToSameTitle: boolean) => void;
   canEdit: boolean;
   onClose: () => void;
   onAssign: (memberId: string) => void;
@@ -1358,6 +1447,8 @@ function EntryDialog({
 }) {
   const [q, setQ] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // 色ラベルは、期間で作った予定をまとめて変えたいことが多いので、初期値は「すべてに付ける」
+  const [applyAll, setApplyAll] = useState(true);
   // 数値の直接入力は確定(フォーカスが外れる / Enter)したときだけ保存する
   const [draftCount, setDraftCount] = useState(String(entry.requiredCount));
   useEffect(() => setDraftCount(String(entry.requiredCount)), [entry.requiredCount]);
@@ -1417,6 +1508,36 @@ function EntryDialog({
           <dd className="text-[#1b1b1b]">{entry.foremanId ? memberById.get(entry.foremanId)?.name : "未設定"}</dd>
           <dt className="text-[#5e5e5e]">状態</dt>
           <dd className="text-[#1b1b1b]">{STATUS_LABEL[entry.status]}</dd>
+          <dt id="entry-color-label" className="text-[#5e5e5e]">
+            色ラベル
+          </dt>
+          <dd className="flex flex-col gap-1.5">
+            {canEdit ? (
+              <>
+                <ColorLabelSelect
+                  value={entry.colorSlot}
+                  names={labelNames}
+                  labelledBy="entry-color-label"
+                  onChange={(slot) => onColor(slot, applyAll)}
+                  onRename={onRenameLabel}
+                />
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-[#3a3a3a]">
+                  <input
+                    type="checkbox"
+                    checked={applyAll}
+                    onChange={(e) => setApplyAll(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-[#cfcfcf] text-[#008767] focus:ring-[#008767]"
+                  />
+                  同じ案件・同じタイトルの予定すべてに付ける
+                  {sameTitleCount > 1 && <span className="text-[#5e5e5e]">(表示中の範囲に {sameTitleCount}件)</span>}
+                </label>
+              </>
+            ) : entry.colorSlot ? (
+              <ColorLabelChip slot={entry.colorSlot} names={labelNames} className="self-start" />
+            ) : (
+              <span className="text-[#5e5e5e]">未設定</span>
+            )}
+          </dd>
           {project?.address && (
             <>
               <dt className="text-[#5e5e5e]">住所</dt>
@@ -1647,6 +1768,8 @@ function AddEntryDialog({
   weekDates,
   initial,
   existing,
+  labelNames,
+  onRenameLabel,
   onClose,
   onCreate,
 }: {
@@ -1655,6 +1778,8 @@ function AddEntryDialog({
   weekDates: string[];
   initial: { projectId: string; date: string };
   existing: ScheduleEntry[];
+  labelNames: ColorLabelNames;
+  onRenameLabel: (slot: number, name: string) => void;
   onClose: () => void;
   /** 期間の各日ぶんの予定(1 日だけなら 1 件) */
   onCreate: (entries: ScheduleEntry[]) => void;
@@ -1672,6 +1797,7 @@ function AddEntryDialog({
   const [required, setRequired] = useState(3);
   const [foremanId, setForemanId] = useState("");
   const [memo, setMemo] = useState("");
+  const [colorSlot, setColorSlot] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const foremen = members.filter((m) => m.isForeman);
@@ -1723,6 +1849,7 @@ function AddEntryDialog({
         memberIds: foremanId && !isOff ? [foremanId] : [],
         status: "planned" as const,
         memo: memo.trim(),
+        colorSlot,
       })),
     );
   };
@@ -1753,6 +1880,18 @@ function AddEntryDialog({
               ))}
             </select>
           </label>
+          <div className="col-span-2 flex flex-col gap-1">
+            <span id="add-color-label" className="font-semibold text-[#3a3a3a]">
+              色ラベル
+            </span>
+            <ColorLabelSelect
+              value={colorSlot}
+              names={labelNames}
+              labelledBy="add-color-label"
+              onChange={setColorSlot}
+              onRename={onRenameLabel}
+            />
+          </div>
           <label className="flex flex-col gap-1">
             <span className="font-semibold text-[#3a3a3a]">開始日</span>
             <input

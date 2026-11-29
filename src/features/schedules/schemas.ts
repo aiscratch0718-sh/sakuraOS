@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { ENTRY_KINDS, MAX_PERIOD_DAYS, MAX_REQUIRED_COUNT } from "./types";
+import { COLOR_LABEL_COUNT, COLOR_LABEL_NAME_MAX } from "./color-labels";
 
 export { MAX_REQUIRED_COUNT };
 
 const uuid = z.string().uuid();
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日付の形式が正しくありません");
+/** 色ラベルの番号(1〜30)。null = 未設定 */
+const colorSlot = z.number().int().min(1).max(COLOR_LABEL_COUNT).nullable();
 const hhmm = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "時刻の形式が正しくありません")
@@ -22,6 +25,7 @@ export const CreateEntrySchema = z.object({
   requiredCount: z.number().int().min(0).max(MAX_REQUIRED_COUNT),
   foremanId: uuid.nullable(),
   memo: z.string().trim().max(2000),
+  colorSlot: colorSlot.default(null),
 });
 export type CreateEntryInput = z.infer<typeof CreateEntrySchema>;
 
@@ -62,6 +66,19 @@ export const TransferSchema = z.object({
   profileId: uuid,
   toEntryId: uuid,
   fromEntryIds: z.array(uuid).min(1).max(10),
+});
+
+/** 予定の色ラベルを変える。applyToSameTitle = 同じ案件・同じタイトルの予定すべて(期間で作った予定をまとめて変えるため) */
+export const SetColorSchema = z.object({
+  entryId: uuid,
+  colorSlot,
+  applyToSameTitle: z.boolean(),
+});
+
+/** 色ラベルの名前を付け替える。空文字 = 初期の名前に戻す */
+export const RenameColorLabelSchema = z.object({
+  slot: z.number().int().min(1).max(COLOR_LABEL_COUNT),
+  name: z.string().trim().max(COLOR_LABEL_NAME_MAX, `名前は ${COLOR_LABEL_NAME_MAX} 文字までです`),
 });
 
 export type ScheduleActionResult = { ok: true } | { ok: false; error: string };

@@ -67,6 +67,7 @@ export default async function SchedulesPage({
         sites={live.sites}
         members={live.members}
         initialEntries={live.entries}
+        labelNames={live.labelNames}
         initialView={initialView}
       />
     );
@@ -85,6 +86,7 @@ export default async function SchedulesPage({
       sites={toMockSites(MOCK_PROJECTS)}
       members={MOCK_MEMBERS}
       initialEntries={buildMockEntries(MOCK_PROJECTS)}
+      labelNames={{}}
       initialView={initialView}
     />
   );

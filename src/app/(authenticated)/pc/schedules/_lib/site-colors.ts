@@ -7,6 +7,8 @@
  * 使う側は必ず案件名を文字で併記すること。
  */
 
+import { colorLabelDef, readableTextColor } from "@/features/schedules/color-labels";
+
 export type SiteColor = { bg: string; fg: string };
 
 export const SITE_COLORS: SiteColor[] = [
@@ -27,4 +29,13 @@ export function siteColor(projectId: string): SiteColor {
   let hash = 0;
   for (let i = 0; i < projectId.length; i++) hash = (hash * 31 + projectId.charCodeAt(i)) >>> 0;
   return SITE_COLORS[hash % SITE_COLORS.length]!;
+}
+
+/**
+ * 予定の色。色ラベルが付いていればその色、付いていなければ案件ごとの自動の色。
+ * 画面(カレンダーの帯・ホワイトボードのマス・手配表カードの上端)はすべてこれを使う。
+ */
+export function entryColor(entry: { projectId: string; colorSlot: number | null }): SiteColor {
+  const def = entry.colorSlot ? colorLabelDef(entry.colorSlot) : undefined;
+  return def ? { bg: def.color, fg: readableTextColor(def.color) } : siteColor(entry.projectId);
 }
