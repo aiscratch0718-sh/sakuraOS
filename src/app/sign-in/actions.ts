@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { homeForRole, type UserRole } from "@/server/auth/session";
+import { isQuickLoginEnabled } from "./quick-login";
 
 export async function signIn(formData: FormData) {
   const email = String(formData.get("email") ?? "");
@@ -26,7 +27,7 @@ export async function signIn(formData: FormData) {
  * テスト用クイックログイン。ボタンを押すだけで指定ロールのテストユーザーとして
  * 即サインイン → ロール別ホームへリダイレクト。
  *
- * MVP / デモ運用中の利便性最優先。本番リリース前に削除またはフラグで無効化する。
+ * MVP / デモ運用中の利便性最優先。本番リリース時は QUICK_LOGIN=off で無効化する(quick-login.ts を参照)。
  */
 const TEST_USERS: Record<
   string,
@@ -60,6 +61,11 @@ const TEST_USERS: Record<
 };
 
 export async function quickSignIn(formData: FormData) {
+  // 無効化されているときは、画面を経由しない呼び出しも受け付けない
+  if (!isQuickLoginEnabled()) {
+    redirect("/sign-in?error=invalid_credentials");
+  }
+
   const role = String(formData.get("role") ?? "");
   const user = TEST_USERS[role];
   if (!user) {
@@ -67,8 +73,16 @@ export async function quickSignIn(formData: FormData) {
   }
 
   const supabase = await createClient();
-  // 既存のセッションがあっても、別ロールへ切り替えるために必ず先にサインアウト
-  await supabase.auth.signOut();
+  // 別ロールへ切り替えるときだけ、先にサインアウトする。
+  // すでにログアウトしている(普通のログイン)ときは、サインアウトの通信 1 往復を省く。
+  // getSession は cookie を読むだけで通信しない。ここでは「cookie があるか」を見るだけで、本人確認には使わない
+  const {
+    data: { session: current },
+  } = await supabase.auth.getSession();
+  if (current) {
+    // scope: "local" = この端末のセッションだけを終わらせる(同じテスト用アカウントを使うほかの端末は巻き込まない)
+    await supabase.auth.signOut({ scope: "local" });
+  }
 
   const { error } = await supabase.auth.signInWithPassword({
     email: user!.email,

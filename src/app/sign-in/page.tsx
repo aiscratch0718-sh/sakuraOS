@@ -1,4 +1,5 @@
 import { signIn, quickSignIn } from "./actions";
+import { isQuickLoginEnabled } from "./quick-login";
 import { QuickButton, SubmitButton } from "./SignInButtons";
 
 export default async function SignInPage({
@@ -8,6 +9,8 @@ export default async function SignInPage({
 }) {
   const params = await searchParams;
   const errorMessage = errorToMessage(params.error);
+  // テスト用のログインとパスワードの表示は、QUICK_LOGIN=off で丸ごと消える
+  const quickLogin = isQuickLoginEnabled();
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-8 bg-bg">
@@ -24,6 +27,7 @@ export default async function SignInPage({
         </div>
 
         {/* テスト用クイックログイン */}
+        {quickLogin && (
         <div className="panel-pad shadow-card mb-4 bg-amber-bg/30 border-amber/30">
           <div className="flex items-center gap-1 mb-2">
             <span className="text-amber text-[14px]" aria-hidden>
@@ -46,8 +50,9 @@ export default async function SignInPage({
             </div>
           </form>
         </div>
+        )}
 
-        <details className="panel-pad shadow-card">
+        <details className="panel-pad shadow-card" open={!quickLogin}>
           <summary className="cursor-pointer text-[12px] font-bold text-ink-2 select-none">
             メールアドレスでサインイン(本番運用想定)
           </summary>
@@ -101,12 +106,14 @@ export default async function SignInPage({
           </form>
         </details>
 
-        <p className="mt-5 text-[11px] text-ink-3 text-center">
-          テスト全アカウントのパスワード:{" "}
-          <code className="font-mono bg-graybg px-1.5 py-0.5 rounded">
-            Sakura2026!
-          </code>
-        </p>
+        {quickLogin && (
+          <p className="mt-5 text-[11px] text-ink-3 text-center">
+            テスト全アカウントのパスワード:{" "}
+            <code className="font-mono bg-graybg px-1.5 py-0.5 rounded">
+              Sakura2026!
+            </code>
+          </p>
+        )}
       </div>
     </main>
   );

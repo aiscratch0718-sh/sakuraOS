@@ -10,8 +10,6 @@ import {
   ChevronRight,
   CircleAlert,
   CirclePause,
-  Cloud,
-  CloudSun,
   Download,
   Grip,
   HardHat,
@@ -22,7 +20,6 @@ import {
   Plus,
   Printer,
   Search,
-  Sun,
   Trash2,
   TriangleAlert,
   Truck,
@@ -156,6 +153,8 @@ export function SchedulesClient({
   // ホワイトボードのマスにカーソルを合わせたときの詳細(手配表・カレンダーと同じ表示)
   const whiteboardTip = useEntryTip();
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** 操作の結果のお知らせ(期間作成で何日分できたか、何日飛ばしたか) */
+  const [notice, setNotice] = useState<string | null>(null);
 
   /**
    * 楽観更新 + 失敗時の巻き戻し。
@@ -385,6 +384,18 @@ export function SchedulesClient({
           手配表のテーブルがまだ作成されていないため、見本データを表示しています。操作は画面内だけで、保存されません。
         </div>
       )}
+      {notice && (
+        <div role="status" className="flex items-center gap-2 rounded-lg border border-[#cfe8e0] bg-[#e5f3ef] px-3 py-2 text-[13px] text-[#0b4f3c]">
+          <span className="flex-1">{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="rounded px-2 py-0.5 text-[#006c51] hover:bg-[#cfe8e0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767]"
+          >
+            閉じる
+          </button>
+        </div>
+      )}
       {saveError && (
         <div role="alert" className="flex items-center gap-2 rounded-lg border border-[#f5c2c2] bg-[#fdecec] px-3 py-2 text-[13px] text-[#8f1d1d]">
           <CircleAlert className="h-4 w-4 flex-shrink-0" aria-hidden />
@@ -604,7 +615,6 @@ export function SchedulesClient({
                   </th>
                   {weekDates.map((d) => {
                     const dow = dayOfWeek(d);
-                    const Weather = weatherIcon(d);
                     const isToday = d === today;
                     return (
                       <th
@@ -617,7 +627,6 @@ export function SchedulesClient({
                         <span className="inline-flex items-center gap-1">
                           {fmtMd(d)}
                           <span className="text-[11px] font-normal">({WEEKDAY[dow]})</span>
-                          <Weather className="h-3.5 w-3.5 text-amber-500" aria-hidden />
                         </span>
                       </th>
                     );
@@ -1025,11 +1034,12 @@ export function SchedulesClient({
             setAddTarget(null);
             const first = created[0];
             if (!first) return;
+            setNotice(mode === "demo" ? periodNotice(created.length, 0) : null);
             // 表示中の範囲に入る日は、画面に先に出す(範囲外の日は保存後の再読み込みで反映される)
             mutate(
               created.map((entry) => ({ type: "create" as const, entry })),
-              () =>
-                createScheduleEntriesForPeriod({
+              async () => {
+                const result = await createScheduleEntriesForPeriod({
                   projectId: first.projectId,
                   kind: first.kind,
                   title: first.title,
@@ -1039,7 +1049,15 @@ export function SchedulesClient({
                   foremanId: first.foremanId,
                   memo: first.memo,
                   days: created.map((entry) => ({ id: entry.id, date: entry.date })),
-                }),
+                });
+                // 表示中の範囲の外にすでに予定があった日は、保存のときに飛ばされる。黙って終わらせず件数を伝える
+                if (result.ok) {
+                  setNotice(periodNotice(result.created ?? created.length, result.skipped ?? 0));
+                  // 画面に先に出した分と実際に作られた分がずれる(飛ばした日がある)ときは、読み直して合わせる
+                  if ((result.skipped ?? 0) > 0) router.refresh();
+                }
+                return result;
+              },
             );
           }}
         />
@@ -2176,6 +2194,16 @@ function EmptyRow({ cols, children }: { cols: number; children: ReactNode }) {
    ヘルパー
    ============================================================ */
 
+/** 期間作成の結果の文言 */
+function periodNotice(created: number, skipped: number): string {
+  if (created === 0) {
+    return `作成した予定はありません。指定した ${skipped}日は、すべてすでに予定があるため作りませんでした。`;
+  }
+  return skipped > 0
+    ? `${created}日分の予定を作成しました。${skipped}日は、すでに予定があるため作りませんでした。`
+    : `${created}日分の予定を作成しました。`;
+}
+
 function dayOfWeek(ymd: string): number {
   return new Date(`${ymd}T00:00:00`).getDay();
 }
@@ -2193,10 +2221,4 @@ function fmtFull(ymd: string): string {
 function shortName(name: string): string {
   const m = name.match(/^(.+?)(給排水|給湯|配管|排水|空調|改修|スプリンクラー|新築)/);
   return m?.[1] && m[1].length >= 2 ? m[1] : name.slice(0, 8);
-}
-
-/** デモ用の天気(日付から決定的に決める) */
-function weatherIcon(ymd: string): LucideIcon {
-  const n = Number(ymd.slice(-2));
-  return n % 3 === 0 ? Cloud : n % 3 === 1 ? Sun : CloudSun;
 }
