@@ -252,11 +252,12 @@ function ContractAmountInput({ defaultYen }: { defaultYen: string }) {
         defaultValue={defaultYen}
         className="input"
         onChange={(e) => {
-          const yen = Number(e.target.value || 0);
+          const raw = e.target.value.trim();
           const hidden = e.currentTarget.form?.querySelector<HTMLInputElement>(
             'input[name="contractAmountCents"]',
           );
-          if (hidden) hidden.value = String(Math.max(0, Math.round(yen * 100)));
+          // 空にしたときは「未入力」として送る(0 円にはしない)
+          if (hidden) hidden.value = raw === "" ? "" : String(Math.max(0, Math.round(Number(raw) * 100)));
         }}
       />
       <input

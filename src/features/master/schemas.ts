@@ -53,7 +53,8 @@ export const ProjectInputSchema = z.object({
     .optional()
     .or(z.literal("")),
   contractAmountCents: z
-    .union([z.coerce.number().int().min(0).max(1_000_000_000_000), z.literal("")])
+    // 空("")を先に判定する。数字への変換を先にすると、空が 0 円として保存されてしまう(2026-11-29 に実データで確認して修正)
+    .union([z.literal(""), z.coerce.number().int().min(0).max(1_000_000_000_000)])
     .optional(),
   note: z.string().trim().max(500).optional().or(z.literal("")),
   // ---- 0016 で足した項目 ----
@@ -64,12 +65,12 @@ export const ProjectInputSchema = z.object({
   /** 想定人工。0.1 人工きざみ、0〜99,999 */
   plannedManDays: z
     .union([
+      z.literal(""),
       z.coerce
         .number({ invalid_type_error: "想定人工は数字で入力してください。" })
         .min(0, "想定人工は 0 以上で入力してください。")
         .max(99_999, "想定人工が大きすぎます。")
         .refine((n) => Math.abs(n * 10 - Math.round(n * 10)) < 1e-6, "想定人工は小数 1 桁までです。"),
-      z.literal(""),
     ])
     .optional(),
 });
