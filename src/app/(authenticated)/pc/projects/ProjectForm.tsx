@@ -14,20 +14,29 @@ type Project = {
   ended_at: string | null;
   contract_amount_cents: number | null;
   note: string | null;
+  manager_id: string | null;
+  site_name: string | null;
+  site_address: string | null;
+  estimate_due_date: string | null;
+  planned_man_days: number | null;
 };
 
 type Customer = { id: string; name: string };
+type Member = { id: string; name: string };
 
 const initialResult: ProjectActionResult = { ok: false };
 
 export function ProjectForm({
   initial,
   customers,
+  members,
   action,
   submitLabel,
 }: {
   initial?: Partial<Project>;
   customers: Customer[];
+  /** 案件責任者の候補(同じテナントのメンバー) */
+  members: Member[];
   action: (
     prev: ProjectActionResult,
     formData: FormData,
@@ -99,6 +108,42 @@ export function ProjectForm({
         </Field>
 
         <div className="grid grid-cols-3 gap-3">
+          <Field label="案件責任者" error={fieldError("managerId")}>
+            <select name="managerId" defaultValue={initial?.manager_id ?? ""} className="input">
+              <option value="">— 選択しない —</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field label="現場名" className="col-span-2" error={fieldError("siteName")}>
+            <input
+              name="siteName"
+              type="text"
+              maxLength={120}
+              defaultValue={initial?.site_name ?? ""}
+              placeholder="例: ○○ビル 3 階"
+              className="input"
+            />
+          </Field>
+        </div>
+
+        <Field label="現場住所" error={fieldError("siteAddress")}>
+          <input
+            name="siteAddress"
+            type="text"
+            maxLength={200}
+            defaultValue={initial?.site_address ?? ""}
+            placeholder="例: 宮城県仙台市青葉区…"
+            className="input"
+          />
+          <p className="text-[10px] text-ink-3 mt-1">手配表で予定を作るとき、住所の欄に表示されます。</p>
+        </Field>
+
+        <div className="grid grid-cols-3 gap-3">
           <Field label="状態" required error={fieldError("status")}>
             <select
               name="status"
@@ -106,6 +151,7 @@ export function ProjectForm({
               className="input"
               required
             >
+              <option value="estimate">見積</option>
               <option value="active">受注・工事中</option>
               <option value="completed">完工</option>
               <option value="archived">保管(非表示)</option>
@@ -131,6 +177,26 @@ export function ProjectForm({
           </Field>
         </div>
 
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="見積期限" error={fieldError("estimateDueDate")}>
+            <input name="estimateDueDate" type="date" defaultValue={initial?.estimate_due_date ?? ""} className="input" />
+          </Field>
+
+          <Field label="想定人工" error={fieldError("plannedManDays")}>
+            <input
+              name="plannedManDays"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={0.1}
+              defaultValue={initial?.planned_man_days ?? ""}
+              placeholder="例: 12.5"
+              className="input"
+            />
+            <p className="text-[10px] text-ink-3 mt-1">1 人工 = 8 時間。日報の時間と比べて進み具合を出します。</p>
+          </Field>
+        </div>
+
         <Field
           label="請負金額(円・税抜)"
           error={fieldError("contractAmountCents")}
@@ -139,6 +205,7 @@ export function ProjectForm({
           <p className="text-[10px] text-ink-3 mt-1">
             税抜きの金額を入力してください。
           </p>
+          <p className="text-[10px] text-ink-3">「見積」の案件は、日報の入力と手配表の選択肢には出ません。</p>
         </Field>
 
         <Field label="備考" error={fieldError("note")}>

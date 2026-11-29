@@ -14,11 +14,15 @@ export default async function NewProjectPage() {
   }
 
   const supabase = await createClient();
-  const { data: customers } = await supabase
-    .from("customers")
-    .select("id, name")
-    .eq("is_active", true)
-    .order("name", { ascending: true });
+  const [{ data: customers }, { data: members }] = await Promise.all([
+    supabase
+      .from("customers")
+      .select("id, name")
+      .eq("tenant_id", session.tenantId)
+      .eq("is_active", true)
+      .order("name", { ascending: true }),
+    supabase.from("profiles").select("id, display_name").eq("tenant_id", session.tenantId).order("display_name"),
+  ]);
 
   return (
     <div className="px-6 py-6 max-w-3xl mx-auto">
@@ -36,6 +40,7 @@ export default async function NewProjectPage() {
 
       <ProjectForm
         customers={customers ?? []}
+        members={(members ?? []).map((m) => ({ id: m.id, name: m.display_name }))}
         action={createProject}
         submitLabel="登録する"
       />

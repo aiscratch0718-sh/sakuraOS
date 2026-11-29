@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Briefcase, CheckCircle2, CircleAlert, Plus, Search, Wallet } from "lucide-react";
+import { AlertTriangle, Briefcase, CheckCircle2, CircleAlert, FileText, Plus, Search, Wallet } from "lucide-react";
 import { MetricCard, PageHeader } from "@/components/ui";
 import { setProjectStatus } from "@/features/projects/actions";
 import {
@@ -33,6 +33,7 @@ const dateTime = new Intl.DateTimeFormat("ja-JP", {
 });
 
 const STATUS_STYLE: Record<ProjectStatus, string> = {
+  estimate: "border-amber-300 bg-amber-50 text-amber-900",
   active: "border-blue-300 bg-blue-50 text-blue-800",
   completed: "border-emerald-300 bg-emerald-50 text-emerald-800",
   archived: "border-slate-300 bg-slate-100 text-slate-600",
@@ -53,6 +54,7 @@ export function ProjectsListClient({
   const [view, setView] = useState<ViewMode>(canSeeFinance ? "detail" : "simple");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
+  const [managerFilter, setManagerFilter] = useState<string>("all");
   const [sortKey, setSortKey] = useState<SortKey>("updatedAt");
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
   const [page, setPage] = useState(1);
@@ -64,14 +66,22 @@ export function ProjectsListClient({
 
   const shown = useMemo(() => rows.map((r) => (pendingStatus[r.id] ? { ...r, status: pendingStatus[r.id]! } : r)), [rows, pendingStatus]);
   const summary = useMemo(() => summarizeProjects(shown), [shown]);
+  // 絞り込みに出す責任者(いずれかの案件の責任者になっている人だけ)
+  const managers = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of rows) if (r.managerId && r.managerName) map.set(r.managerId, r.managerName);
+    return [...map].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  }, [rows]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = shown.filter((r) => {
       if (statusFilter === "open" && r.status === "archived") return false;
       if (statusFilter !== "open" && statusFilter !== "all" && r.status !== statusFilter) return false;
+      if (managerFilter === "none" && r.managerId) return false;
+      if (managerFilter !== "all" && managerFilter !== "none" && r.managerId !== managerFilter) return false;
       if (!q) return true;
-      return [r.name, r.customerName ?? "", r.code ?? ""].some((s) => s.toLowerCase().includes(q));
+      return [r.name, r.customerName ?? "", r.code ?? "", r.siteName ?? "", r.managerName ?? ""].some((s) => s.toLowerCase().includes(q));
     });
     const value = (r: ProjectListRow): string | number => {
       switch (sortKey) {
@@ -94,7 +104,7 @@ export function ProjectsListClient({
       if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb, "ja");
       return va < vb ? -1 : va > vb ? 1 : 0;
     });
-  }, [shown, search, statusFilter, sortKey]);
+  }, [shown, search, statusFilter, managerFilter, sortKey]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount);
@@ -120,7 +130,7 @@ export function ProjectsListClient({
   }
 
   const showFinance = canSeeFinance && view === "detail";
-  const colCount = showFinance ? 13 : 6;
+  const colCount = showFinance ? 17 : 7;
 
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-slate-50">
@@ -158,7 +168,15 @@ export function ProjectsListClient({
           </p>
         )}
 
-        <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 ${canSeeFinance ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+        <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 ${canSeeFinance ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
+          <MetricCard
+            icon={FileText}
+            accent="border-l-amber-500"
+            iconColor="text-amber-600"
+            label="見積"
+            value={`${summary.estimateCount} 件`}
+            subText={summary.estimateOverdueCount > 0 ? `見積期限を過ぎたもの ${summary.estimateOverdueCount} 件` : "期限を過ぎたものはありません"}
+          />
           <MetricCard
             icon={Briefcase}
             accent="border-l-blue-500"
@@ -228,8 +246,8 @@ export function ProjectsListClient({
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              aria-label="案件名・元請け・コードで検索"
-              placeholder="案件名 / 元請け / コードで検索"
+              aria-label="案件名・元請け・現場名・責任者・コードで検索"
+              placeholder="案件名 / 元請け / 現場名 / 責任者 / コード"
               className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-7 pr-2 text-[12px] focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
             />
           </div>
@@ -241,9 +259,22 @@ export function ProjectsListClient({
               setPage(1);
             }}
             options={[
-              { value: "open", label: "受注・工事中 + 完工" },
+              { value: "open", label: "保管以外" },
               ...PROJECT_STATUSES.map((s) => ({ value: s, label: PROJECT_STATUS_LABEL[s] })),
               { value: "all", label: "すべて" },
+            ]}
+          />
+          <FilterSelect
+            label="案件責任者"
+            value={managerFilter}
+            onChange={(v) => {
+              setManagerFilter(v);
+              setPage(1);
+            }}
+            options={[
+              { value: "all", label: "すべて" },
+              ...managers.map((m) => ({ value: m.id, label: m.name })),
+              { value: "none", label: "未設定" },
             ]}
           />
           <FilterSelect
@@ -281,9 +312,17 @@ export function ProjectsListClient({
                 <tr>
                   <Th>ステータス</Th>
                   <Th>案件名</Th>
+                  <Th>案件責任者</Th>
                   <Th>元請け</Th>
                   <Th>工期</Th>
+                  {showFinance && (
+                    <>
+                      <Th>見積期限</Th>
+                      <Th right>想定人工</Th>
+                    </>
+                  )}
                   <Th right>実際人工</Th>
+                  {showFinance && <Th right>人工進捗</Th>}
                   {showFinance && (
                     <>
                       <Th right>請負金額</Th>
@@ -333,6 +372,7 @@ export function ProjectsListClient({
                       )}
                       {r.code && <span className="ml-1.5 font-mono text-[10px] text-slate-500">{r.code}</span>}
                     </td>
+                    <td className="max-w-[120px] truncate px-2 py-1.5 text-slate-700">{r.managerName ?? "—"}</td>
                     <td className="max-w-[180px] truncate px-2 py-1.5 text-slate-700">{r.customerName ?? "—"}</td>
                     <td className="whitespace-nowrap px-2 py-1.5 text-slate-700">
                       {r.startedAt || r.endedAt ? `${ymd(r.startedAt)} 〜 ${ymd(r.endedAt)}` : "—"}
@@ -343,9 +383,35 @@ export function ProjectsListClient({
                         </span>
                       )}
                     </td>
+                    {showFinance && (
+                      <>
+                        <td className="whitespace-nowrap px-2 py-1.5 text-slate-700">
+                          {ymd(r.estimateDueDate)}
+                          {r.estimateOverdue && (
+                            <span className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-rose-100 px-1 py-0.5 text-[10px] font-bold text-rose-800">
+                              <AlertTriangle className="h-3 w-3" aria-hidden />
+                              期限超過
+                            </span>
+                          )}
+                        </td>
+                        <Td right>{r.plannedManDays === null ? "—" : r.plannedManDays.toFixed(1)}</Td>
+                      </>
+                    )}
                     <Td right title={`${r.hours.toFixed(1)} 時間`}>
                       {r.manDays.toFixed(1)}
                     </Td>
+                    {showFinance && (
+                      <Td
+                        right
+                        className={
+                          r.manDayProgressPct !== null && r.manDayProgressPct > 100 ? "font-bold text-rose-700" : "text-slate-800"
+                        }
+                        title={r.manDayProgressPct !== null && r.manDayProgressPct > 100 ? "想定人工を超えています" : undefined}
+                      >
+                        {r.manDayProgressPct === null ? "—" : `${r.manDayProgressPct}%`}
+                        {r.manDayProgressPct !== null && r.manDayProgressPct > 100 && <span className="sr-only">(想定人工を超えています)</span>}
+                      </Td>
+                    )}
                     {showFinance && r.finance && (
                       <>
                         <Td right>{yen(r.contractYen)}</Td>
@@ -387,7 +453,7 @@ export function ProjectsListClient({
             </span>
             {showFinance && (
               <span className="text-slate-500">
-                売上 = 発行済みの請求(税抜)/ 原価 = 概算労務費(日報の時間 × 時給)+ 外注・仕入 + 経費 / 人工 = 日報の時間 ÷ 8
+                売上 = 発行済みの請求(税抜)/ 原価 = 概算労務費(日報の時間 × 時給)+ 外注・仕入 + 経費 / 人工 = 日報の時間 ÷ 8 / 人工進捗 = 実際人工 ÷ 想定人工
               </span>
             )}
             <nav aria-label="ページの移動" className="flex items-center gap-1">

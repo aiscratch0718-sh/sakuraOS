@@ -4,6 +4,8 @@ import { requireSession } from "@/server/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { updateProject } from "@/features/master/actions/project";
 import { loadProjectList } from "@/features/projects/queries";
+import { PROJECT_STATUS_LABEL } from "@/features/projects/metrics";
+import { CopyAddressButton } from "../CopyAddressButton";
 import { ProjectForm } from "../ProjectForm";
 import { formatJpDate } from "@/lib/format";
 import type { ProjectActionResult } from "@/features/master/schemas";
@@ -28,11 +30,12 @@ export default async function EditProjectPage({
     { data: estimates },
     { data: invoices },
     summary,
+    { data: members },
   ] = await Promise.all([
     supabase
       .from("projects")
       .select(
-        "id, code, name, customer_id, status, started_at, ended_at, contract_amount_cents, note",
+        "id, code, name, customer_id, status, started_at, ended_at, contract_amount_cents, note, manager_id, site_name, site_address, estimate_due_date, planned_man_days",
       )
       .eq("id", id)
       .eq("tenant_id", session.tenantId)
@@ -57,6 +60,7 @@ export default async function EditProjectPage({
       .order("issue_date", { ascending: false }),
     // 人工・売上・原価・粗利は、案件一覧と同じ集計(src/features/projects)を使う
     loadProjectList(session, id),
+    supabase.from("profiles").select("id, display_name").eq("tenant_id", session.tenantId).order("display_name"),
   ]);
 
   if (!project) {
@@ -105,6 +109,60 @@ export default async function EditProjectPage({
       <p className="text-[12px] text-ink-2 mb-5">
         案件の内容の編集と、関連する見積書・請求書・原価の集計を表示しています。
       </p>
+
+      {/* === 基本情報(クラフトバンクの案件詳細と同じ並び) === */}
+      <section className="panel-pad mb-4">
+        <h2 className="panel-title">
+          <span aria-hidden>📋</span>
+          <span>基本情報</span>
+        </h2>
+        <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1.5 text-[12px]">
+          <InfoRow label="ステータス" value={row ? PROJECT_STATUS_LABEL[row.status] : "—"} />
+          <InfoRow label="案件責任者" value={row?.managerName ?? "—"} />
+          <InfoRow label="現場名" value={row?.siteName ?? "—"} />
+          <InfoRow label="元請け" value={row?.customerName ?? "—"} />
+          <dt className="font-bold text-ink-3">現場住所</dt>
+          <dd className="text-navy">
+            {row?.siteAddress ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <span>{row.siteAddress}</span>
+                <CopyAddressButton address={row.siteAddress} />
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(row.siteAddress)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] font-bold text-blue underline"
+                >
+                  Google マップで開く
+                </a>
+              </span>
+            ) : (
+              "—"
+            )}
+          </dd>
+          <InfoRow label="見積期限" value={row?.estimateDueDate ? formatJpDate(row.estimateDueDate) : "—"} />
+        </dl>
+      </section>
+
+      {/* === 人工予実 === */}
+      <section className="panel-pad mb-4">
+        <h2 className="panel-title">
+          <span aria-hidden>👷</span>
+          <span>人工予実</span>
+        </h2>
+        <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1.5 text-[12px]">
+          <InfoRow label="想定人工" value={row?.plannedManDays === null || !row ? "—" : `${row.plannedManDays.toFixed(1)} 人工`} />
+          <InfoRow label="人工実績" value={row ? `${row.manDays.toFixed(1)} 人工(日報 ${row.hours.toFixed(1)} 時間 ÷ 8)` : "—"} />
+          <InfoRow
+            label="人工進捗"
+            value={
+              !row || row.manDayProgressPct === null
+                ? "—(想定人工が未入力です)"
+                : `${row.manDayProgressPct}%${row.manDayProgressPct > 100 ? "(想定人工を超えています)" : ""}`
+            }
+          />
+        </dl>
+      </section>
 
       {/* === 工事概況サマリ === */}
       <section className="panel-pad mb-4">
@@ -259,6 +317,7 @@ export default async function EditProjectPage({
         <ProjectForm
           initial={project}
           customers={customers ?? []}
+          members={(members ?? []).map((m) => ({ id: m.id, name: m.display_name }))}
           action={action}
           submitLabel="更新する"
         />
@@ -286,6 +345,15 @@ function SummaryCard({
       </div>
       {sub && <div className="text-[10px] text-ink-3 mt-1">{sub}</div>}
     </div>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <>
+      <dt className="font-bold text-ink-3">{label}</dt>
+      <dd className="text-navy">{value}</dd>
+    </>
   );
 }
 

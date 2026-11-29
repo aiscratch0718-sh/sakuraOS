@@ -60,7 +60,9 @@ export async function loadProjectList(session: SessionContext, projectId?: strin
 
   let projectsQuery = supabase
     .from("projects")
-    .select("id, code, name, status, started_at, ended_at, contract_amount_cents, updated_at, customers(name)")
+    .select(
+      "id, code, name, status, started_at, ended_at, contract_amount_cents, updated_at, manager_id, site_name, site_address, estimate_due_date, planned_man_days, customers(name), manager:profiles!projects_manager_id_fkey(display_name)",
+    )
     .eq("tenant_id", tenantId)
     .order("updated_at", { ascending: false })
     .limit(PROJECT_LIMIT);
@@ -116,7 +118,13 @@ export async function loadProjectList(session: SessionContext, projectId?: strin
       ended_at: string | null;
       contract_amount_cents: number | null;
       updated_at: string;
+      manager_id: string | null;
+      site_name: string | null;
+      site_address: string | null;
+      estimate_due_date: string | null;
+      planned_man_days: number | null;
       customers: { name: string } | { name: string }[] | null;
+      manager: { display_name: string } | { display_name: string }[] | null;
     }>,
     "案件",
     projectId ? undefined : PROJECT_LIMIT,
@@ -131,6 +139,7 @@ export async function loadProjectList(session: SessionContext, projectId?: strin
 
   const base: ProjectBase[] = projects.map((p) => {
     const customer = Array.isArray(p.customers) ? p.customers[0] : p.customers;
+    const manager = Array.isArray(p.manager) ? p.manager[0] : p.manager;
     return {
       id: p.id,
       code: p.code,
@@ -141,6 +150,12 @@ export async function loadProjectList(session: SessionContext, projectId?: strin
       endedAt: p.ended_at,
       contractYen: p.contract_amount_cents === null ? null : Math.round(Number(p.contract_amount_cents) / 100),
       updatedAt: p.updated_at,
+      managerId: p.manager_id,
+      managerName: manager?.display_name ?? null,
+      siteName: p.site_name,
+      siteAddress: p.site_address,
+      estimateDueDate: p.estimate_due_date,
+      plannedManDays: p.planned_man_days === null ? null : Number(p.planned_man_days),
     };
   });
 

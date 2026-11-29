@@ -69,9 +69,10 @@ export async function loadScheduleWeek(
     selectEntries(`${ENTRY_COLUMNS}, color_slot`),
     supabase
       .from("projects")
-      .select("id, name, status")
+      .select("id, name, status, site_address")
       .eq("tenant_id", session.tenantId)
-      .neq("status", "archived")
+      // 手配できるのは 受注・工事中 と 完工 の案件だけ(「見積」と「保管」は出さない。2026-11-29 畠中様)
+      .in("status", ["active", "completed"])
       .order("name"),
     supabase
       .from("profiles")
@@ -120,14 +121,14 @@ export async function loadScheduleWeek(
     colorSlot: isColorSlot(r.color_slot) ? r.color_slot : null,
   }));
 
-  // 現場ごとの住所・職長は「その週の予定」から拾う(projects に列が無いため)
+  // 住所は、予定に書かれた住所 → 案件の現場住所(0016)の順で使う。職長は「その週の予定」から拾う
   const sites: Site[] = (projectsRes.data ?? []).map((p) => {
     const own = rows.filter((r) => r.project_id === p.id);
     const foremanId = own.find((r) => r.foreman_id)?.foreman_id;
     return {
       id: p.id as string,
       name: p.name as string,
-      address: own.find((r) => r.address)?.address ?? "",
+      address: own.find((r) => r.address)?.address ?? ((p as { site_address?: string | null }).site_address ?? ""),
       workType: "",
       leader: foremanId ? memberName.get(foremanId) ?? "" : "",
     };

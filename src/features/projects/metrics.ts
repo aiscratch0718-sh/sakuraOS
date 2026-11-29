@@ -7,11 +7,12 @@
 export const HOURS_PER_MAN_DAY = 8;
 
 /** DB の projects.status に入る値(CHECK 制約と同じ) */
-export const PROJECT_STATUSES = ["active", "completed", "archived"] as const;
+export const PROJECT_STATUSES = ["estimate", "active", "completed", "archived"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
-/** 画面に出す名前。クラフトバンクの「受注・工事中 / 完工」に合わせる(「見積」は DB に無いので未対応) */
+/** 画面に出す名前。クラフトバンクの「見積 / 受注・工事中 / 完工」に合わせる(「見積」は 0016 で追加) */
 export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
+  estimate: "見積",
   active: "受注・工事中",
   completed: "完工",
   archived: "保管(非表示)",
@@ -33,6 +34,15 @@ export type ProjectBase = {
   /** 請負金額(税抜・円)。未入力は null */
   contractYen: number | null;
   updatedAt: string;
+  /** 案件責任者 */
+  managerId: string | null;
+  managerName: string | null;
+  siteName: string | null;
+  siteAddress: string | null;
+  /** 見積期限 */
+  estimateDueDate: string | null;
+  /** 想定人工。未入力は null */
+  plannedManDays: number | null;
 };
 
 /** 案件ごとに足し合わせる数字の元 */
@@ -71,8 +81,12 @@ export type ProjectListRow = ProjectBase & {
   /** 実際人工(日報の作業時間 ÷ 8)。小数 1 桁 */
   manDays: number;
   hours: number;
+  /** 人工進捗(%)= 実際人工 ÷ 想定人工。想定人工が未入力・0 のときは null。100 を超えたら想定より多くかかっている */
+  manDayProgressPct: number | null;
   /** 工事中で、終了予定日を過ぎている */
   overdue: boolean;
+  /** 見積中で、見積期限を過ぎている */
+  estimateOverdue: boolean;
   /** 金額を見られる役割のときだけ入る */
   finance: ProjectFinance | null;
 };
@@ -122,18 +136,25 @@ export function buildProjectRows(
         costToContractPct: p.contractYen && p.contractYen > 0 ? round1((costYen / p.contractYen) * 100) : null,
       };
     }
+    const manDays = round1(hours / HOURS_PER_MAN_DAY);
     return {
       ...p,
       status,
       hours: round1(hours),
-      manDays: round1(hours / HOURS_PER_MAN_DAY),
+      manDays,
+      manDayProgressPct: p.plannedManDays && p.plannedManDays > 0 ? Math.round((manDays / p.plannedManDays) * 100) : null,
       overdue: status === "active" && p.endedAt !== null && p.endedAt < today,
+      estimateOverdue: status === "estimate" && p.estimateDueDate !== null && p.estimateDueDate < today,
       finance,
     };
   });
 }
 
 export type ProjectSummary = {
+  /** 見積中の件数 */
+  estimateCount: number;
+  /** 見積中で、見積期限を過ぎている件数 */
+  estimateOverdueCount: number;
   activeCount: number;
   /** 工事中の案件の請負金額の合計(未入力は 0 として足す) */
   activeContractYen: number;
@@ -146,6 +167,8 @@ export type ProjectSummary = {
 export function summarizeProjects(rows: ProjectListRow[]): ProjectSummary {
   const active = rows.filter((r) => r.status === "active");
   return {
+    estimateCount: rows.filter((r) => r.status === "estimate").length,
+    estimateOverdueCount: rows.filter((r) => r.estimateOverdue).length,
     activeCount: active.length,
     activeContractYen: active.reduce((sum, r) => sum + (r.contractYen ?? 0), 0),
     activeWithoutContract: active.filter((r) => r.contractYen === null).length,
