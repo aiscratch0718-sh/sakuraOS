@@ -1,4 +1,5 @@
 import { signIn, quickSignIn } from "./actions";
+import { QuickButton, SubmitButton } from "./SignInButtons";
 
 export default async function SignInPage({
   searchParams,
@@ -96,9 +97,7 @@ export default async function SignInPage({
               />
             </div>
 
-            <button type="submit" className="btn-primary w-full mt-2 py-3">
-              サインイン
-            </button>
+            <SubmitButton>サインイン</SubmitButton>
           </form>
         </details>
 
@@ -110,37 +109,6 @@ export default async function SignInPage({
         </p>
       </div>
     </main>
-  );
-}
-
-function QuickButton({
-  role,
-  emoji,
-  label,
-  highlight,
-}: {
-  role: string;
-  emoji: string;
-  label: string;
-  highlight?: boolean;
-}) {
-  return (
-    <button
-      type="submit"
-      name="role"
-      value={role}
-      className={`w-full flex items-center gap-2 px-3 py-2.5 rounded-btn border-2 text-[12px] font-bold transition-colors ${
-        highlight
-          ? "border-purple bg-purple-bg text-purple hover:bg-purple/10"
-          : "border-line bg-white text-ink-2 hover:border-blue hover:bg-blue-bg/30"
-      }`}
-    >
-      <span className="text-[16px]" aria-hidden>
-        {emoji}
-      </span>
-      <span className="flex-1 text-left">{label}</span>
-      <span className="text-[10px] opacity-60">→</span>
-    </button>
   );
 }
 
