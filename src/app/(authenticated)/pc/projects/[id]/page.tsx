@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/server/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { updateProject } from "@/features/master/actions/project";
+import { loadProjectList } from "@/features/projects/queries";
 import { ProjectForm } from "../ProjectForm";
 import { formatJpDate } from "@/lib/format";
 import type { ProjectActionResult } from "@/features/master/schemas";
@@ -26,7 +27,7 @@ export default async function EditProjectPage({
     { data: customers },
     { data: estimates },
     { data: invoices },
-    { data: costAggregate },
+    summary,
   ] = await Promise.all([
     supabase
       .from("projects")
@@ -34,27 +35,28 @@ export default async function EditProjectPage({
         "id, code, name, customer_id, status, started_at, ended_at, contract_amount_cents, note",
       )
       .eq("id", id)
+      .eq("tenant_id", session.tenantId)
       .maybeSingle(),
     supabase
       .from("customers")
       .select("id, name")
+      .eq("tenant_id", session.tenantId)
       .eq("is_active", true)
       .order("name", { ascending: true }),
     supabase
       .from("estimates")
       .select("id, estimate_no, title, status, issue_date, total_cents")
+      .eq("tenant_id", session.tenantId)
       .eq("project_id", id)
       .order("issue_date", { ascending: false }),
     supabase
       .from("invoices")
       .select("id, invoice_no, title, status, issue_date, total_cents")
+      .eq("tenant_id", session.tenantId)
       .eq("project_id", id)
       .order("issue_date", { ascending: false }),
-    supabase
-      .from("project_cost_aggregates")
-      .select("total_hours, total_labor_cost_cents")
-      .eq("project_id", id)
-      .maybeSingle(),
+    // 人工・売上・原価・粗利は、案件一覧と同じ集計(src/features/projects)を使う
+    loadProjectList(session, id),
   ]);
 
   if (!project) {
@@ -77,15 +79,8 @@ export default async function EditProjectPage({
     typeof project.contract_amount_cents === "number"
       ? Math.round(project.contract_amount_cents / 100)
       : null;
-  const laborCostYen = costAggregate
-    ? Math.round(Number(costAggregate.total_labor_cost_cents) / 100)
-    : 0;
-  const grossProfit =
-    contractYen !== null ? contractYen - laborCostYen : null;
-  const grossProfitRate =
-    contractYen && contractYen > 0 && grossProfit !== null
-      ? (grossProfit / contractYen) * 100
-      : null;
+  const row = summary.rows[0] ?? null;
+  const finance = row?.finance ?? null;
 
   const action = async (
     prev: ProjectActionResult,
@@ -101,25 +96,25 @@ export default async function EditProjectPage({
         href="/pc/projects"
         className="inline-block text-[12px] text-blue underline mb-3"
       >
-        ← 現場一覧へ戻る
+        ← 案件一覧へ戻る
       </Link>
 
       <h1 className="text-xl font-extrabold text-navy mb-1">
         {project.name}
       </h1>
       <p className="text-[12px] text-ink-2 mb-5">
-        現場マスタの編集および関連する見積書・請求書・原価情報を表示しています。
+        案件の内容の編集と、関連する見積書・請求書・原価の集計を表示しています。
       </p>
 
       {/* === 工事概況サマリ === */}
       <section className="panel-pad mb-4">
         <h2 className="panel-title">
           <span aria-hidden>📊</span>
-          <span>工事概況(自動集計)</span>
+          <span>売上原価集計(自動)</span>
         </h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <SummaryCard
-            label="契約金額"
+            label="請負金額(税抜)"
             value={
               contractYen !== null ? `¥${contractYen.toLocaleString("ja-JP")}` : "—"
             }
@@ -138,42 +133,43 @@ export default async function EditProjectPage({
             sub={`未収 ¥${outstandingYen.toLocaleString("ja-JP")}`}
           />
           <SummaryCard
-            label="累計人件費"
-            value={`¥${laborCostYen.toLocaleString("ja-JP")}`}
+            label="実際人工"
+            value={row ? `${row.manDays.toFixed(1)} 人工` : "—"}
             color="teal"
-            sub={
-              costAggregate
-                ? `${Number(costAggregate.total_hours).toFixed(1)} h`
-                : "—"
-            }
+            sub={row ? `日報 ${row.hours.toFixed(1)} 時間 ÷ 8` : undefined}
           />
         </div>
-        {grossProfit !== null && (
-          <div className="mt-3 grid grid-cols-2 gap-3 text-[12px]">
-            <div className="panel-pad bg-graybg">
-              <div className="text-[10px] text-ink-3 font-bold mb-0.5">
-                粗利(契約金額 - 累計人件費)
-              </div>
-              <div
-                className={`text-[16px] font-extrabold ${grossProfit >= 0 ? "text-teal" : "text-red"}`}
-              >
-                {grossProfit >= 0 ? "+" : ""}
-                ¥{grossProfit.toLocaleString("ja-JP")}
-              </div>
-            </div>
-            {grossProfitRate !== null && (
-              <div className="panel-pad bg-graybg">
-                <div className="text-[10px] text-ink-3 font-bold mb-0.5">
-                  粗利率
-                </div>
-                <div
-                  className={`text-[16px] font-extrabold ${grossProfitRate >= 0 ? "text-teal" : "text-red"}`}
-                >
-                  {grossProfitRate.toFixed(1)} %
-                </div>
-              </div>
-            )}
+        {finance && (
+          <div className="mt-3 grid grid-cols-2 gap-3 text-[12px] md:grid-cols-4">
+            <FigureBox label="売上(発行済みの請求・税抜)" value={`¥${finance.revenueYen.toLocaleString("ja-JP")}`} />
+            <FigureBox
+              label="原価合計"
+              value={`¥${finance.costYen.toLocaleString("ja-JP")}`}
+              sub={`労務 ¥${finance.laborYen.toLocaleString("ja-JP")} / 外注・仕入 ¥${finance.supplierYen.toLocaleString("ja-JP")} / 経費 ¥${finance.expenseYen.toLocaleString("ja-JP")}`}
+            />
+            <FigureBox
+              label="粗利(売上 − 原価合計)"
+              value={`${finance.profitYen >= 0 ? "+" : "−"}¥${Math.abs(finance.profitYen).toLocaleString("ja-JP")}`}
+              tone={finance.profitYen >= 0 ? "good" : "bad"}
+            />
+            <FigureBox
+              label="粗利率"
+              value={finance.profitRatePct === null ? "—" : `${finance.profitRatePct.toFixed(1)} %`}
+              sub={
+                finance.profitRatePct === null
+                  ? "発行済みの請求がまだありません"
+                  : finance.costToContractPct === null
+                    ? undefined
+                    : `原価は請負金額の ${finance.costToContractPct.toFixed(1)} %`
+              }
+              tone={finance.profitRatePct === null ? undefined : finance.profitRatePct >= 0 ? "good" : "bad"}
+            />
           </div>
+        )}
+        {summary.warnings.length > 0 && (
+          <p role="alert" className="mt-2 text-[11px] font-bold text-red">
+            一部のデータを読み込めませんでした({summary.warnings.join("、")})。数字は実際より少ない可能性があります。
+          </p>
         )}
       </section>
 
@@ -258,7 +254,7 @@ export default async function EditProjectPage({
       <section className="panel-pad">
         <h2 className="panel-title">
           <span aria-hidden>⚙️</span>
-          <span>現場マスタの編集</span>
+          <span>案件の編集</span>
         </h2>
         <ProjectForm
           initial={project}
@@ -289,6 +285,16 @@ function SummaryCard({
         {value}
       </div>
       {sub && <div className="text-[10px] text-ink-3 mt-1">{sub}</div>}
+    </div>
+  );
+}
+
+function FigureBox({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" | "bad" }) {
+  return (
+    <div className="panel-pad bg-graybg">
+      <div className="mb-0.5 text-[10px] font-bold text-ink-3">{label}</div>
+      <div className={`text-[16px] font-extrabold ${tone === "good" ? "text-teal" : tone === "bad" ? "text-red" : "text-navy"}`}>{value}</div>
+      {sub && <div className="mt-0.5 text-[10px] text-ink-3">{sub}</div>}
     </div>
   );
 }

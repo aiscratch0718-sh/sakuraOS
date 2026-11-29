@@ -1,404 +1,441 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle,
-  Bell,
-  Briefcase,
-  Calendar,
-  CalendarClock,
-  CheckCircle2,
-  CircleHelp,
-  ClipboardEdit,
-  HardHat,
-  MapPin,
-  Plus,
-  Search,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, Briefcase, CheckCircle2, CircleAlert, Plus, Search, Wallet } from "lucide-react";
 import { MetricCard, PageHeader } from "@/components/ui";
+import { setProjectStatus } from "@/features/projects/actions";
 import {
-  type ProjectRow,
+  PROJECT_STATUSES,
+  PROJECT_STATUS_LABEL,
+  summarizeProjects,
+  type ProjectListRow,
   type ProjectStatus,
-  STATUS_META,
-} from "./_data/mock-projects";
+} from "@/features/projects/metrics";
 
-type SortKey = "name" | "startedAt" | "dueAt" | "contractYen" | "progressPct";
-type SortDir = "asc" | "desc";
+type ViewMode = "detail" | "simple";
+type StatusFilter = "open" | "all" | ProjectStatus;
+type SortKey = "updatedAt" | "name" | "endedAt" | "contractYen" | "profitYen";
 
-type StatusFilter = "all" | ProjectStatus;
+const PAGE_SIZES = [20, 50, 100] as const;
+
+const yen = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `¥${n.toLocaleString("ja-JP")}`);
+const pct = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${n.toFixed(1)}%`);
+const ymd = (d: string | null) => (d ? d.replaceAll("-", "/") : "—");
+const dateTime = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+const STATUS_STYLE: Record<ProjectStatus, string> = {
+  active: "border-blue-300 bg-blue-50 text-blue-800",
+  completed: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  archived: "border-slate-300 bg-slate-100 text-slate-600",
+};
 
 export function ProjectsListClient({
-  projects,
+  rows,
   canEdit,
+  canSeeFinance,
+  warnings,
 }: {
-  projects: ProjectRow[];
+  rows: ProjectListRow[];
   canEdit: boolean;
+  canSeeFinance: boolean;
+  warnings: string[];
 }) {
+  const router = useRouter();
+  const [view, setView] = useState<ViewMode>(canSeeFinance ? "detail" : "simple");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [workTypeFilter, setWorkTypeFilter] = useState<string>("all");
-  const [sortKey, setSortKey] = useState<SortKey>("dueAt");
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
-  const [selectedId, setSelectedId] = useState<string>(projects[0]?.id ?? "");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("open");
+  const [sortKey, setSortKey] = useState<SortKey>("updatedAt");
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
+  const [page, setPage] = useState(1);
 
-  // 工種ユニーク一覧
-  const workTypes = useMemo(
-    () => Array.from(new Set(projects.map((p) => p.workType))).sort(),
-    [projects],
-  );
+  // ステータス変更: 押した直後に画面へ反映し、保存に失敗したら元に戻して知らせる
+  const [pendingStatus, setPendingStatus] = useState<Record<string, ProjectStatus>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
 
-  // フィルタ + ソート
+  const shown = useMemo(() => rows.map((r) => (pendingStatus[r.id] ? { ...r, status: pendingStatus[r.id]! } : r)), [rows, pendingStatus]);
+  const summary = useMemo(() => summarizeProjects(shown), [shown]);
+
   const filtered = useMemo(() => {
-    let result = projects.filter((p) => {
-      if (statusFilter !== "all" && p.status !== statusFilter) return false;
-      if (workTypeFilter !== "all" && p.workType !== workTypeFilter) return false;
-      if (search) {
-        const q = search.toLowerCase();
-        if (
-          !p.name.toLowerCase().includes(q) &&
-          !p.customer.toLowerCase().includes(q) &&
-          !p.code.toLowerCase().includes(q)
-        )
-          return false;
+    const q = search.trim().toLowerCase();
+    const list = shown.filter((r) => {
+      if (statusFilter === "open" && r.status === "archived") return false;
+      if (statusFilter !== "open" && statusFilter !== "all" && r.status !== statusFilter) return false;
+      if (!q) return true;
+      return [r.name, r.customerName ?? "", r.code ?? ""].some((s) => s.toLowerCase().includes(q));
+    });
+    const value = (r: ProjectListRow): string | number => {
+      switch (sortKey) {
+        case "name":
+          return r.name;
+        case "endedAt":
+          return r.endedAt ?? "9999-12-31";
+        case "contractYen":
+          return -(r.contractYen ?? -1);
+        case "profitYen":
+          return -(r.finance?.profitYen ?? Number.NEGATIVE_INFINITY);
+        default:
+          return r.updatedAt;
       }
-      return true;
-    });
-    result = [...result].sort((a, b) => {
-      const va = a[sortKey];
-      const vb = b[sortKey];
-      if (va === vb) return 0;
-      const sign = sortDir === "asc" ? 1 : -1;
-      return va > vb ? sign : -sign;
-    });
-    return result;
-  }, [projects, search, statusFilter, workTypeFilter, sortKey, sortDir]);
-
-  // KPI 計算
-  const kpis = useMemo(() => {
-    const active = projects.filter((p) => p.status === "active");
-    const delayed = projects.filter((p) => p.status === "delayed");
-    const upcoming = projects.filter((p) => p.status === "upcoming");
-    const completed = projects.filter((p) => p.status === "completed");
-    return {
-      active: {
-        count: active.length,
-        sumYen: active.reduce((s, p) => s + p.contractYen, 0),
-      },
-      delayed: { count: delayed.length },
-      upcoming: { count: upcoming.length },
-      completed: { count: completed.length },
     };
-  }, [projects]);
+    return [...list].sort((a, b) => {
+      const va = value(a);
+      const vb = value(b);
+      if (sortKey === "updatedAt") return va < vb ? 1 : va > vb ? -1 : 0; // 新しい順
+      if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb, "ja");
+      return va < vb ? -1 : va > vb ? 1 : 0;
+    });
+  }, [shown, search, statusFilter, sortKey]);
 
-  const selected =
-    projects.find((p) => p.id === selectedId) ?? filtered[0] ?? projects[0];
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  function toggleSort(key: SortKey) {
-    if (sortKey === key) setSortDir(sortDir === "asc" ? "desc" : "asc");
-    else {
-      setSortKey(key);
-      setSortDir("asc");
-    }
+  function changeStatus(row: ProjectListRow, next: ProjectStatus) {
+    if (next === row.status) return;
+    setError(null);
+    setPendingStatus((p) => ({ ...p, [row.id]: next }));
+    startTransition(async () => {
+      const res = await setProjectStatus({ projectId: row.id, status: next });
+      if (!res.ok) {
+        setError(`「${row.name}」: ${res.error}`);
+      } else {
+        router.refresh();
+      }
+      setPendingStatus((p) => {
+        const rest = { ...p };
+        delete rest[row.id];
+        return rest;
+      });
+    });
   }
+
+  const showFinance = canSeeFinance && view === "detail";
+  const colCount = showFinance ? 13 : 6;
 
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-slate-50">
       <main className="flex flex-1 flex-col gap-3 px-4 py-3">
-        {/* ヘッダー */}
         <PageHeader
-          breadcrumbs={[
-            { label: "ホーム", href: "/pc/home" },
-            { label: "案件管理" },
-          ]}
+          breadcrumbs={[{ label: "ホーム", href: "/pc/home" }, { label: "案件一覧" }]}
           icon={Briefcase}
-          title="案件管理"
-          subtitle="すべての案件の状況を一括で確認・管理できます。"
+          title="案件一覧"
+          subtitle="案件ごとの状況と、日報・請求・外注・経費から集計した数字を確認できます。"
           actions={
-            <>
-              <button
-                type="button"
-                aria-label="検索"
-                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-slate-100"
+            canEdit && (
+              <Link
+                href="/pc/projects/new"
+                className="flex items-center gap-1 rounded-md bg-blue-700 px-3 py-1.5 text-[12px] font-bold text-white shadow-sm hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
               >
-                <Search className="h-5 w-5 text-slate-700" aria-hidden />
-              </button>
-              <button
-                type="button"
-                aria-label="ヘルプ"
-                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-slate-100"
-              >
-                <CircleHelp className="h-5 w-5 text-slate-700" aria-hidden />
-              </button>
-              <button
-                type="button"
-                aria-label="通知"
-                className="relative flex h-8 w-8 items-center justify-center rounded-full hover:bg-slate-100"
-              >
-                <Bell className="h-5 w-5 text-slate-700" aria-hidden />
-                <span className="absolute -right-0.5 -top-0.5 rounded-full bg-rose-600 px-1 py-0.5 text-[9px] font-bold leading-none text-white">
-                  12
-                </span>
-              </button>
-              {canEdit && (
-                <Link
-                  href="/pc/projects/new"
-                  className="flex items-center gap-1 rounded-md bg-blue-700 px-3 py-1.5 text-[12px] font-bold text-white shadow-sm hover:bg-blue-800"
-                >
-                  <Plus className="h-4 w-4" aria-hidden />
-                  新規案件を登録
-                </Link>
-              )}
-            </>
+                <Plus className="h-4 w-4" aria-hidden />
+                新規案件追加
+              </Link>
+            )
           }
         />
 
-        {/* 上部 KPI 4 cards */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+        {warnings.length > 0 && (
+          <p role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+            <CircleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
+            <span>
+              一部のデータを読み込めませんでした({warnings.join("、")})。該当する数字は実際より少なく表示されている可能性があります。画面を読み込み直してください。
+            </span>
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="flex items-start gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-[12px] font-bold text-rose-800">
+            <CircleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
+            <span>{error}</span>
+          </p>
+        )}
+
+        <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 ${canSeeFinance ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
           <MetricCard
             icon={Briefcase}
             accent="border-l-blue-500"
             iconColor="text-blue-600"
-            label="進行中の案件"
-            value={`${kpis.active.count} 件`}
-            subText={`¥${kpis.active.sumYen.toLocaleString("ja-JP")}`}
+            label="受注・工事中"
+            value={`${summary.activeCount} 件`}
+            subText={rows.length === 0 ? "まだ案件がありません" : `全 ${rows.length} 件中`}
           />
-          <MetricCard
-            icon={CalendarClock}
-            accent="border-l-amber-500"
-            iconColor="text-amber-600"
-            label="完了予定"
-            value={`${kpis.upcoming.count} 件`}
-            subText="今月着工予定"
-          />
+          {canSeeFinance && (
+            <MetricCard
+              icon={Wallet}
+              accent="border-l-violet-500"
+              iconColor="text-violet-600"
+              label="工事中の請負金額(税抜)"
+              value={yen(summary.activeContractYen)}
+              subText={summary.activeWithoutContract > 0 ? `請負金額が未入力 ${summary.activeWithoutContract} 件` : "すべて入力済み"}
+            />
+          )}
           <MetricCard
             icon={AlertTriangle}
             accent="border-l-rose-500"
             iconColor="text-rose-600"
-            label="遅延"
-            value={`${kpis.delayed.count} 件`}
-            subText="要対応"
+            label="終了予定日を過ぎた工事中"
+            value={`${summary.overdueCount} 件`}
+            subText={summary.overdueCount > 0 ? "完工にするか、終了予定日を見直してください" : "ありません"}
           />
           <MetricCard
             icon={CheckCircle2}
             accent="border-l-emerald-500"
             iconColor="text-emerald-600"
-            label="完了済(今年)"
-            value={`${kpis.completed.count} 件`}
-            subText="累計実績"
+            label="完工"
+            value={`${summary.completedCount} 件`}
+            subText="累計"
           />
         </div>
 
-        {/* Filter bar + 2-pane content */}
-        <div className="grid flex-1 grid-cols-12 gap-3">
-          {/* 左 9: filter + list table */}
-          <div className="col-span-12 flex flex-col gap-2 lg:col-span-9">
-            {/* Filter bar */}
-            <section className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <div className="relative min-w-0 flex-1">
-                <Search
-                  className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                  aria-hidden
-                />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="案件名 / 顧客 / コードで検索"
-                  className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-7 pr-2 text-[12px] focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-              <FilterSelect
-                value={statusFilter}
-                onChange={(v) => setStatusFilter(v as StatusFilter)}
-                label="ステータス"
-                options={[
-                  { value: "all", label: "全て" },
-                  { value: "active", label: "進行中" },
-                  { value: "delayed", label: "遅延" },
-                  { value: "upcoming", label: "完了予定" },
-                  { value: "completed", label: "完了済" },
-                ]}
-              />
-              <FilterSelect
-                value={workTypeFilter}
-                onChange={(v) => setWorkTypeFilter(v)}
-                label="工種"
-                options={[
-                  { value: "all", label: "全て" },
-                  ...workTypes.map((w) => ({ value: w, label: w })),
-                ]}
-              />
-              <FilterSelect
-                value={`${sortKey}:${sortDir}`}
-                onChange={(v) => {
-                  const [k, d] = v.split(":") as [SortKey, SortDir];
-                  setSortKey(k);
-                  setSortDir(d);
-                }}
-                label="並び替え"
-                options={[
-                  { value: "dueAt:asc", label: "期日 近い順" },
-                  { value: "dueAt:desc", label: "期日 遠い順" },
-                  { value: "startedAt:desc", label: "着手日 新しい順" },
-                  { value: "contractYen:desc", label: "金額 高い順" },
-                  { value: "progressPct:desc", label: "進捗 高い順" },
-                  { value: "name:asc", label: "案件名 あ→ん" },
-                ]}
-              />
-              <div className="text-[11px] text-slate-500">
-                全 <span className="font-bold text-slate-900">{filtered.length}</span> /{" "}
-                {projects.length} 件
-              </div>
-            </section>
-
-            {/* Project list table */}
-            <section className="flex-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <div className="overflow-x-auto">
-                <table className="w-full text-[11px]">
-                  <caption className="sr-only">案件一覧</caption>
-                  <thead className="bg-slate-50 text-slate-500">
-                    <tr>
-                      <th className="px-2 py-2 text-left font-bold">コード</th>
-                      <SortableTh
-                        label="案件名"
-                        active={sortKey === "name"}
-                        dir={sortDir}
-                        onClick={() => toggleSort("name")}
-                      />
-                      <th className="px-2 py-2 text-left font-bold">顧客</th>
-                      <th className="px-2 py-2 text-left font-bold">工種</th>
-                      <SortableTh
-                        label="進捗"
-                        active={sortKey === "progressPct"}
-                        dir={sortDir}
-                        onClick={() => toggleSort("progressPct")}
-                        align="left"
-                      />
-                      <SortableTh
-                        label="着手"
-                        active={sortKey === "startedAt"}
-                        dir={sortDir}
-                        onClick={() => toggleSort("startedAt")}
-                      />
-                      <SortableTh
-                        label="期日"
-                        active={sortKey === "dueAt"}
-                        dir={sortDir}
-                        onClick={() => toggleSort("dueAt")}
-                      />
-                      <SortableTh
-                        label="金額"
-                        active={sortKey === "contractYen"}
-                        dir={sortDir}
-                        onClick={() => toggleSort("contractYen")}
-                        align="right"
-                      />
-                      <th className="px-2 py-2 text-center font-bold">ステータス</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filtered.map((p) => {
-                      const isSelected = p.id === selected?.id;
-                      const meta = STATUS_META[p.status];
-                      return (
-                        <tr
-                          key={p.id}
-                          aria-selected={isSelected}
-                          className={`cursor-pointer transition-colors ${
-                            isSelected ? "bg-blue-50" : "hover:bg-slate-50"
-                          }`}
-                          onClick={() => setSelectedId(p.id)}
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              setSelectedId(p.id);
-                            }
-                          }}
-                        >
-                          <td className="whitespace-nowrap px-2 py-1.5 font-mono text-[10px] text-slate-500">
-                            {p.code}
-                          </td>
-                          <td className="max-w-[180px] truncate px-2 py-1.5 font-bold text-slate-900">
-                            {p.name}
-                          </td>
-                          <td className="max-w-[140px] truncate px-2 py-1.5 text-slate-700">
-                            {p.customer}
-                          </td>
-                          <td className="whitespace-nowrap px-2 py-1.5 text-slate-600">
-                            {p.workType}
-                          </td>
-                          <td className="px-2 py-1.5">
-                            <div className="flex items-center gap-1">
-                              <span className="w-7 text-right text-[10px] font-bold tabular-nums text-slate-800">
-                                {p.progressPct}%
-                              </span>
-                              <div className="h-1 w-12 overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  className="h-full rounded-full bg-blue-600"
-                                  style={{ width: `${p.progressPct}%` }}
-                                />
-                              </div>
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap px-2 py-1.5 text-[10px] text-slate-500">
-                            {p.startedAt}
-                          </td>
-                          <td className="whitespace-nowrap px-2 py-1.5 text-[10px] text-slate-500">
-                            {p.dueAt}
-                          </td>
-                          <td className="whitespace-nowrap px-2 py-1.5 text-right font-bold tabular-nums text-slate-900">
-                            ¥{p.contractYen.toLocaleString("ja-JP")}
-                          </td>
-                          <td className="px-2 py-1.5 text-center">
-                            <span
-                              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.pill}`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${meta.dot}`}
-                                aria-hidden
-                              />
-                              {meta.label}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {filtered.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={9}
-                          className="px-2 py-8 text-center text-[12px] text-slate-500"
-                        >
-                          該当する案件がありません。検索条件を変えてください。
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+        <section className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          {canSeeFinance && (
+            <div role="tablist" aria-label="表示の切り替え" className="flex overflow-hidden rounded-md border border-slate-300">
+              {(
+                [
+                  ["detail", "詳細"],
+                  ["simple", "簡易"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === key}
+                  onClick={() => setView(key)}
+                  className={`px-3 py-1 text-[12px] font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${
+                    view === key ? "bg-blue-700 text-white" : "bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="relative min-w-[200px] flex-1">
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              aria-label="案件名・元請け・コードで検索"
+              placeholder="案件名 / 元請け / コードで検索"
+              className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-7 pr-2 text-[12px] focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+            />
           </div>
+          <FilterSelect
+            label="ステータス"
+            value={statusFilter}
+            onChange={(v) => {
+              setStatusFilter(v as StatusFilter);
+              setPage(1);
+            }}
+            options={[
+              { value: "open", label: "受注・工事中 + 完工" },
+              ...PROJECT_STATUSES.map((s) => ({ value: s, label: PROJECT_STATUS_LABEL[s] })),
+              { value: "all", label: "すべて" },
+            ]}
+          />
+          <FilterSelect
+            label="並び替え"
+            value={sortKey}
+            onChange={(v) => setSortKey(v as SortKey)}
+            options={[
+              { value: "updatedAt", label: "更新が新しい順" },
+              { value: "name", label: "案件名 あ→ん" },
+              { value: "endedAt", label: "終了予定が近い順" },
+              ...(canSeeFinance
+                ? [
+                    { value: "contractYen", label: "請負金額が高い順" },
+                    { value: "profitYen", label: "粗利が高い順" },
+                  ]
+                : []),
+            ]}
+          />
+          <FilterSelect
+            label="表示数"
+            value={String(pageSize)}
+            onChange={(v) => {
+              setPageSize(Number(v));
+              setPage(1);
+            }}
+            options={PAGE_SIZES.map((n) => ({ value: String(n), label: `${n} 件` }))}
+          />
+        </section>
 
-          {/* 右 3: detail panel */}
-          <aside className="col-span-12 lg:col-span-3">
-            {selected ? (
-              <ProjectDetailPanel project={selected} canEdit={canEdit} />
-            ) : (
-              <div className="rounded-lg border border-slate-200 bg-white p-4 text-[12px] text-slate-500">
-                案件を選択してください
-              </div>
+        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[12px]">
+              <caption className="sr-only">案件一覧({showFinance ? "詳細" : "簡易"})</caption>
+              <thead className="bg-slate-50 text-[11px] text-slate-600">
+                <tr>
+                  <Th>ステータス</Th>
+                  <Th>案件名</Th>
+                  <Th>元請け</Th>
+                  <Th>工期</Th>
+                  <Th right>実際人工</Th>
+                  {showFinance && (
+                    <>
+                      <Th right>請負金額</Th>
+                      <Th right>売上</Th>
+                      <Th right>原価合計</Th>
+                      <Th right>粗利</Th>
+                      <Th right>粗利率</Th>
+                      <Th right>概算労務費</Th>
+                      <Th right>外注・仕入</Th>
+                      <Th right>経費</Th>
+                    </>
+                  )}
+                  {!showFinance && <Th>更新日時</Th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pageRows.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50">
+                    <td className="whitespace-nowrap px-2 py-1.5">
+                      {canEdit ? (
+                        <select
+                          value={r.status}
+                          onChange={(e) => changeStatus(r, e.target.value as ProjectStatus)}
+                          disabled={!!pendingStatus[r.id]}
+                          aria-label={`「${r.name}」のステータス`}
+                          className={`rounded-md border px-1.5 py-1 text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-60 ${STATUS_STYLE[r.status]}`}
+                        >
+                          {PROJECT_STATUSES.map((s) => (
+                            <option key={s} value={s}>
+                              {PROJECT_STATUS_LABEL[s]}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className={`inline-block rounded-md border px-1.5 py-0.5 text-[11px] font-bold ${STATUS_STYLE[r.status]}`}>
+                          {PROJECT_STATUS_LABEL[r.status]}
+                        </span>
+                      )}
+                    </td>
+                    <td className="max-w-[280px] px-2 py-1.5">
+                      {canEdit ? (
+                        <Link href={`/pc/projects/${r.id}`} className="font-bold text-blue-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                          {r.name}
+                        </Link>
+                      ) : (
+                        <span className="font-bold text-slate-900">{r.name}</span>
+                      )}
+                      {r.code && <span className="ml-1.5 font-mono text-[10px] text-slate-500">{r.code}</span>}
+                    </td>
+                    <td className="max-w-[180px] truncate px-2 py-1.5 text-slate-700">{r.customerName ?? "—"}</td>
+                    <td className="whitespace-nowrap px-2 py-1.5 text-slate-700">
+                      {r.startedAt || r.endedAt ? `${ymd(r.startedAt)} 〜 ${ymd(r.endedAt)}` : "—"}
+                      {r.overdue && (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-rose-100 px-1 py-0.5 text-[10px] font-bold text-rose-800">
+                          <AlertTriangle className="h-3 w-3" aria-hidden />
+                          予定超過
+                        </span>
+                      )}
+                    </td>
+                    <Td right title={`${r.hours.toFixed(1)} 時間`}>
+                      {r.manDays.toFixed(1)}
+                    </Td>
+                    {showFinance && r.finance && (
+                      <>
+                        <Td right>{yen(r.contractYen)}</Td>
+                        <Td right>{yen(r.finance.revenueYen)}</Td>
+                        <Td right title={r.finance.costToContractPct === null ? undefined : `請負金額の ${pct(r.finance.costToContractPct)}`}>
+                          {yen(r.finance.costYen)}
+                        </Td>
+                        <Td right className={r.finance.profitYen < 0 ? "font-bold text-rose-700" : "font-bold text-slate-900"}>
+                          {yen(r.finance.profitYen)}
+                        </Td>
+                        <Td right>{pct(r.finance.profitRatePct)}</Td>
+                        <Td right>{yen(r.finance.laborYen)}</Td>
+                        <Td right>{yen(r.finance.supplierYen)}</Td>
+                        <Td right>{yen(r.finance.expenseYen)}</Td>
+                      </>
+                    )}
+                    {!showFinance && <td className="whitespace-nowrap px-2 py-1.5 text-slate-600">{dateTime.format(new Date(r.updatedAt))}</td>}
+                  </tr>
+                ))}
+                {pageRows.length === 0 && (
+                  <tr>
+                    <td colSpan={colCount} className="px-2 py-10 text-center text-[12px] text-slate-500">
+                      {rows.length === 0
+                        ? canEdit
+                          ? "まだ案件がありません。右上の「新規案件追加」から登録してください。"
+                          : "まだ案件がありません。"
+                        : "条件に合う案件がありません。検索やステータスの条件を変えてください。"}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 text-[11px] text-slate-600">
+            <span aria-live="polite">
+              {filtered.length === 0
+                ? "0 件"
+                : `${(currentPage - 1) * pageSize + 1}〜${Math.min(currentPage * pageSize, filtered.length)} 件 / 全 ${filtered.length} 件`}
+            </span>
+            {showFinance && (
+              <span className="text-slate-500">
+                売上 = 発行済みの請求(税抜)/ 原価 = 概算労務費(日報の時間 × 時給)+ 外注・仕入 + 経費 / 人工 = 日報の時間 ÷ 8
+              </span>
             )}
-          </aside>
-        </div>
+            <nav aria-label="ページの移動" className="flex items-center gap-1">
+              <PageButton disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
+                前へ
+              </PageButton>
+              <span className="px-1 tabular-nums">
+                {currentPage} / {pageCount}
+              </span>
+              <PageButton disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>
+                次へ
+              </PageButton>
+            </nav>
+          </footer>
+        </section>
       </main>
     </div>
   );
 }
 
+function Th({ children, right }: { children: React.ReactNode; right?: boolean }) {
+  return (
+    <th scope="col" className={`whitespace-nowrap px-2 py-2 font-bold ${right ? "text-right" : "text-left"}`}>
+      {children}
+    </th>
+  );
+}
+
+function Td({ children, right, title, className }: { children: React.ReactNode; right?: boolean; title?: string; className?: string }) {
+  return (
+    <td title={title} className={`whitespace-nowrap px-2 py-1.5 tabular-nums ${right ? "text-right" : ""} ${className ?? "text-slate-800"}`}>
+      {children}
+    </td>
+  );
+}
+
+function PageButton({ children, disabled, onClick }: { children: React.ReactNode; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="rounded-md border border-slate-300 bg-white px-2 py-1 font-bold text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      {children}
+    </button>
+  );
+}
 
 function FilterSelect({
   value,
@@ -412,13 +449,12 @@ function FilterSelect({
   options: Array<{ value: string; label: string }>;
 }) {
   return (
-    <label className="flex items-center gap-1 text-[11px] text-slate-500">
-      <span className="hidden md:inline">{label}:</span>
+    <label className="flex items-center gap-1 text-[11px] text-slate-600">
+      <span>{label}:</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-        aria-label={label}
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -427,189 +463,5 @@ function FilterSelect({
         ))}
       </select>
     </label>
-  );
-}
-
-function SortableTh({
-  label,
-  active,
-  dir,
-  onClick,
-  align = "left",
-}: {
-  label: string;
-  active: boolean;
-  dir: SortDir;
-  onClick: () => void;
-  align?: "left" | "right" | "center";
-}) {
-  return (
-    <th
-      className={`whitespace-nowrap px-2 py-2 font-bold text-${align}`}
-      scope="col"
-    >
-      <button
-        type="button"
-        onClick={onClick}
-        className={`inline-flex items-center gap-0.5 hover:text-slate-900 ${
-          active ? "text-blue-700" : ""
-        }`}
-        aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
-      >
-        {label}
-        {active && <span aria-hidden>{dir === "asc" ? "↑" : "↓"}</span>}
-      </button>
-    </th>
-  );
-}
-
-function ProjectDetailPanel({
-  project,
-  canEdit,
-}: {
-  project: ProjectRow;
-  canEdit: boolean;
-}) {
-  const meta = STATUS_META[project.status];
-  const delta = project.progressPct - project.plannedPct;
-
-  return (
-    <section className="flex flex-col gap-2">
-      {/* 案件 header card */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="mb-2 flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="font-mono text-[10px] text-slate-500">{project.code}</div>
-            <h2 className="mt-0.5 text-[14px] font-black leading-tight text-slate-950">
-              {project.name}
-            </h2>
-          </div>
-          <span
-            className={`inline-flex flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.pill}`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} aria-hidden />
-            {meta.label}
-          </span>
-        </div>
-        <div className="text-[11px] text-slate-600">{project.customer}</div>
-        <div className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">
-          <MapPin className="h-3 w-3" aria-hidden />
-          <span className="truncate">{project.address}</span>
-        </div>
-      </div>
-
-      {/* 進捗 */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <h3 className="mb-2 text-[12px] font-black text-slate-950">進捗状況</h3>
-        <div className="flex items-center justify-between text-[10px] text-slate-500">
-          <span>実績</span>
-          <span className="text-[16px] font-black text-slate-950">
-            {project.progressPct}%
-          </span>
-        </div>
-        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
-          <div
-            className="h-full rounded-full bg-blue-600"
-            style={{ width: `${project.progressPct}%` }}
-          />
-        </div>
-        <div className="mt-1.5 flex items-center justify-between text-[10px]">
-          <span className="text-slate-500">予定 {project.plannedPct}%</span>
-          <span
-            className={`font-bold tabular-nums ${
-              delta > 0
-                ? "text-emerald-600"
-                : delta < 0
-                  ? "text-red-600"
-                  : "text-slate-500"
-            }`}
-          >
-            {delta > 0 ? `+${delta}%` : delta < 0 ? `${delta}%` : "±0%"}
-          </span>
-        </div>
-      </div>
-
-      {/* 案件情報 */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <h3 className="mb-2 text-[12px] font-black text-slate-950">案件情報</h3>
-        <dl className="space-y-1.5 text-[11px]">
-          <InfoRow
-            icon={<HardHat className="h-3.5 w-3.5 text-slate-400" />}
-            label="現場リーダー"
-            value={project.leader}
-          />
-          <InfoRow
-            icon={<Users className="h-3.5 w-3.5 text-slate-400" />}
-            label="作業人数"
-            value={`${project.crew} 名`}
-          />
-          <InfoRow
-            icon={<Calendar className="h-3.5 w-3.5 text-slate-400" />}
-            label="着手日"
-            value={project.startedAt}
-          />
-          <InfoRow
-            icon={<Calendar className="h-3.5 w-3.5 text-slate-400" />}
-            label="期日"
-            value={project.dueAt}
-          />
-          <InfoRow
-            icon={<Wallet className="h-3.5 w-3.5 text-slate-400" />}
-            label="契約金額"
-            value={`¥${project.contractYen.toLocaleString("ja-JP")}`}
-          />
-        </dl>
-      </div>
-
-      {/* クイックアクション */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <h3 className="mb-2 text-[12px] font-black text-slate-950">
-          クイックアクション
-        </h3>
-        <div className="flex flex-col gap-1.5">
-          <Link
-            href="/pc/report3/new"
-            className="flex items-center justify-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700 transition-colors hover:bg-blue-100"
-          >
-            <ClipboardEdit className="h-3.5 w-3.5" aria-hidden />
-            REPORT3 入力
-          </Link>
-          <Link
-            href={`/pc/projects/${project.id}`}
-            className="flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 transition-colors hover:bg-slate-50"
-          >
-            案件詳細を見る
-          </Link>
-          {canEdit && (
-            <Link
-              href={`/pc/projects/${project.id}`}
-              className="flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 transition-colors hover:bg-slate-50"
-            >
-              編集する
-            </Link>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function InfoRow({
-  icon,
-  label,
-  value,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-1.5 text-slate-500">
-        {icon}
-        <span className="truncate">{label}</span>
-      </div>
-      <span className="truncate font-bold text-slate-900">{value}</span>
-    </div>
   );
 }

@@ -57,7 +57,7 @@ export function ProjectForm({
 
       <div className="panel-pad space-y-3">
         <div className="grid grid-cols-3 gap-3">
-          <Field label="現場コード" error={fieldError("code")}>
+          <Field label="案件コード" error={fieldError("code")}>
             <input
               name="code"
               type="text"
@@ -68,7 +68,7 @@ export function ProjectForm({
           </Field>
 
           <Field
-            label="現場名"
+            label="案件名"
             required
             className="col-span-2"
             error={fieldError("name")}
@@ -83,7 +83,7 @@ export function ProjectForm({
           </Field>
         </div>
 
-        <Field label="客先" error={fieldError("customerId")}>
+        <Field label="元請け(顧客)" error={fieldError("customerId")}>
           <select
             name="customerId"
             defaultValue={initial?.customer_id ?? ""}
@@ -106,13 +106,13 @@ export function ProjectForm({
               className="input"
               required
             >
-              <option value="active">稼働中</option>
-              <option value="completed">完了</option>
-              <option value="archived">アーカイブ</option>
+              <option value="active">受注・工事中</option>
+              <option value="completed">完工</option>
+              <option value="archived">保管(非表示)</option>
             </select>
           </Field>
 
-          <Field label="開始日" error={fieldError("startedAt")}>
+          <Field label="工期の開始日" error={fieldError("startedAt")}>
             <input
               name="startedAt"
               type="date"
@@ -121,7 +121,7 @@ export function ProjectForm({
             />
           </Field>
 
-          <Field label="終了日" error={fieldError("endedAt")}>
+          <Field label="工期の終了予定日" error={fieldError("endedAt")}>
             <input
               name="endedAt"
               type="date"
@@ -132,12 +132,12 @@ export function ProjectForm({
         </div>
 
         <Field
-          label="契約金額(円)"
+          label="請負金額(円・税抜)"
           error={fieldError("contractAmountCents")}
         >
           <ContractAmountInput defaultYen={initialAmountYen} />
           <p className="text-[10px] text-ink-3 mt-1">
-            DB には税抜きの「銭(cents)」単位で保存されます。
+            税抜きの金額を入力してください。
           </p>
         </Field>
 

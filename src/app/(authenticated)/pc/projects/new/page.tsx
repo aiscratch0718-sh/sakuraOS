@@ -26,12 +26,12 @@ export default async function NewProjectPage() {
         href="/pc/projects"
         className="inline-block text-[12px] text-blue underline mb-3"
       >
-        ← 現場一覧へ戻る
+        ← 案件一覧へ戻る
       </Link>
 
-      <h1 className="text-xl font-extrabold text-navy mb-1">現場を新規登録</h1>
+      <h1 className="text-xl font-extrabold text-navy mb-1">新規案件追加</h1>
       <p className="text-[12px] text-ink-2 mb-5">
-        登録した現場は、作業員の REPORT3 入力で選択できるようになります。
+        登録した案件は、日報の入力と手配表で選べるようになります。
       </p>
 
       <ProjectForm
