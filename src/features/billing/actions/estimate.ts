@@ -48,6 +48,11 @@ function parseFormData(formData: FormData) {
   });
 }
 
+/**
+ * @deprecated 2026-11-29: 見積の作成・更新は src/features/estimates/actions.ts の saveEstimate を使う。
+ * createEstimate / updateEstimate は原価(estimate_item_costs)を保存しないので、
+ * 新しい見積に使うと原価と上乗せ率が消える。画面からは呼ばれていない(請求書への変換だけ現役)。
+ */
 export async function createEstimate(
   prev: BillingActionResult,
   formData: FormData,

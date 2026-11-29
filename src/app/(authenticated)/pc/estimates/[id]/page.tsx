@@ -1,133 +1,72 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/server/auth/session";
-import { createClient } from "@/lib/supabase/server";
-import { updateEstimate } from "@/features/billing/actions/estimate";
-import { EstimateForm } from "../EstimateForm";
+import { canUseEstimates, loadEstimateBuilder } from "@/features/estimates/queries";
+import { ESTIMATE_STATUS_LABEL } from "@/features/estimates/status";
+import { EstimateBuilder } from "../EstimateBuilder";
 import { ConvertToInvoiceButton } from "./ConvertToInvoiceButton";
-import type {
-  BillingActionResult,
-  ItemInput,
-} from "@/features/billing/schemas";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * 見積の編集(見積作成と同じ画面)。
+ * 原価を扱うので、事務 / 管理者 / system だけが開ける(RLS でも同じ制限)。
+ */
 export default async function EditEstimatePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ saved?: string }>;
 }) {
   const { id } = await params;
+  const { saved } = await searchParams;
   const session = await requireSession();
-  if (!["office", "ceo", "system"].includes(session.role)) {
-    redirect("/pc/estimates");
-  }
+  if (!canUseEstimates(session.role)) redirect("/pc/estimates");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
 
-  const supabase = await createClient();
-  const [
-    { data: estimate },
-    { data: items },
-    { data: customers },
-    { data: projects },
-    { data: stamps },
-  ] = await Promise.all([
-    supabase
-      .from("estimates")
-      .select(
-        "id, customer_id, project_id, estimate_no, title, status, issue_date, expiry_date, tax_rate, note, stamps, print_company_stamp, print_staff_info, print_company_contact",
-      )
-      .eq("id", id)
-      .maybeSingle(),
-    supabase
-      .from("estimate_items")
-      .select(
-        "name, description, quantity, unit, unit_price_cents",
-      )
-      .eq("estimate_id", id)
-      .order("display_order", { ascending: true }),
-    supabase
-      .from("customers")
-      .select("id, name")
-      .eq("is_active", true)
-      .order("name", { ascending: true }),
-    supabase
-      .from("projects")
-      .select("id, name")
-      .order("name", { ascending: true }),
-    supabase
-      .from("approval_stamps")
-      .select(
-        "stamp_key, display_name, role_name, image_path, is_company_stamp",
-      )
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true }),
-  ]);
-
-  if (!estimate) {
-    notFound();
-  }
-
-  const initialItems: ItemInput[] = (items ?? []).map((it) => ({
-    name: it.name,
-    description: it.description ?? "",
-    quantity: Number(it.quantity),
-    unit: it.unit ?? "",
-    unitPriceYen: Math.round(Number(it.unit_price_cents) / 100),
-  }));
-
-  const action = async (
-    prev: BillingActionResult,
-    formData: FormData,
-  ): Promise<BillingActionResult> => {
-    "use server";
-    return updateEstimate(id, prev, formData);
-  };
+  const data = await loadEstimateBuilder(session, { estimateId: id });
+  if (!data) notFound();
+  const { initial } = data;
 
   return (
-    <div className="px-6 py-6 max-w-4xl mx-auto">
-      <Link
-        href="/pc/estimates"
-        className="inline-block text-[12px] text-blue underline mb-3"
-      >
-        ← 見積一覧へ戻る
-      </Link>
-
-      <div className="flex items-start justify-between mb-5">
-        <div>
-          <h1 className="text-xl font-extrabold text-navy mb-1">
-            見積を編集 — {estimate.title}
-          </h1>
-          <p className="text-[12px] text-ink-2">
-            状態を「送付済」「受注」などに進めて管理してください。
+    <div className="flex min-h-screen flex-1 flex-col bg-slate-50">
+      <main className="flex flex-1 flex-col gap-3 px-4 py-3">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <Link href="/pc/estimates" className="text-[12px] font-bold text-blue-800 underline">
+              ← 見積一覧へ戻る
+            </Link>
+            <h1 className="mt-1 text-[22px] font-black leading-tight text-slate-950">見積作成</h1>
+            <p className="mt-0.5 text-[12px] text-slate-600">
+              {initial.estimateNo ?? "(番号なし)"}・{ESTIMATE_STATUS_LABEL[initial.status]}・{initial.title}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={`/api/estimates/${id}/pdf`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md bg-blue-700 px-3 py-2 text-[12px] font-bold text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            >
+              見積書 PDF(お客様向け)
+            </a>
+            <a
+              href={`/api/estimates/${id}/excel`}
+              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-bold text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              Excel
+            </a>
+            <ConvertToInvoiceButton estimateId={id} />
+          </div>
+        </header>
+        {saved === "1" && (
+          <p role="status" className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-[12px] font-bold text-emerald-900">
+            見積を保存しました(見積番号 {initial.estimateNo ?? "—"})。PDF と Excel は、最後に保存した内容で出ます。
           </p>
-        </div>
-        <div className="flex gap-2">
-          <a
-            href={`/api/estimates/${id}/pdf`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-primary py-2 px-4 text-[12px]"
-          >
-            📄 PDF
-          </a>
-          <a
-            href={`/api/estimates/${id}/excel`}
-            className="btn-ghost py-2 px-4 text-[12px]"
-          >
-            📊 Excel
-          </a>
-          <ConvertToInvoiceButton estimateId={id} />
-        </div>
-      </div>
-
-      <EstimateForm
-        initial={{ ...estimate, items: initialItems }}
-        customers={customers ?? []}
-        projects={projects ?? []}
-        stamps={stamps ?? []}
-        action={action}
-        submitLabel="更新する"
-      />
+        )}
+        <EstimateBuilder key={id} {...data} />
+      </main>
     </div>
   );
 }
