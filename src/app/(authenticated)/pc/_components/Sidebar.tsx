@@ -13,6 +13,7 @@ import {
   Calendar,
   CheckSquare,
   ClipboardEdit,
+  FileSpreadsheet,
   FileText,
   Home,
   LogOut,
@@ -76,10 +77,18 @@ const NAV_ITEMS: NavItem[] = [
     show: officePlus,
   },
   {
+    href: "/pc/cost-items",
+    label: "原価表",
+    icon: FileSpreadsheet,
+    match: (p) => p.startsWith("/pc/cost-items"),
+    show: officePlus,
+  },
+  {
     href: "/pc/cost",
     label: "原価管理",
     icon: Calculator,
-    match: (p) => p.startsWith("/pc/cost"),
+    // "/pc/cost-items"(原価表)と区別するため、前方一致にしない
+    match: (p) => p === "/pc/cost" || p.startsWith("/pc/cost/"),
     show: officePlus,
   },
   {
