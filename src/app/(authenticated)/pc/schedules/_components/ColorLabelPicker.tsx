@@ -147,14 +147,9 @@ export function ColorLabelSelect({
             return (
               <li key={def.slot} role="option" aria-selected={selected} className="flex items-center gap-1">
                 {editing === def.slot ? (
-                  <form
-                    className="flex flex-1 items-center gap-1"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      commitEdit();
-                    }}
-                  >
+                  // <form> にはしない: この部品はスケジュール作成の <form> の中でも使うため、
+                  // 入れ子の form になると、保存を押したときに外側の画面ごと送信されてしまう
+                  <div className="flex flex-1 items-center gap-1">
                     <span className="h-7 w-2 flex-shrink-0 rounded-sm" style={{ backgroundColor: def.color }} aria-hidden />
                     <input
                       autoFocus
@@ -162,7 +157,12 @@ export function ColorLabelSelect({
                       maxLength={COLOR_LABEL_NAME_MAX}
                       onChange={(e) => setDraft(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Escape") {
+                        if (e.key === "Enter") {
+                          // 外側の form(スケジュール作成)を送信させない
+                          e.preventDefault();
+                          e.stopPropagation();
+                          commitEdit();
+                        } else if (e.key === "Escape") {
                           e.stopPropagation();
                           setEditing(null);
                         }
@@ -172,7 +172,8 @@ export function ColorLabelSelect({
                       className="min-w-0 flex-1 rounded border border-[#008767] px-2 py-1 text-[13px] focus:outline-none focus:ring-1 focus:ring-[#008767]"
                     />
                     <button
-                      type="submit"
+                      type="button"
+                      onClick={commitEdit}
                       className="rounded bg-[#008767] px-2 py-1 text-xs font-bold text-white hover:bg-[#006c51] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008767] focus-visible:ring-offset-1"
                     >
                       保存
@@ -185,7 +186,7 @@ export function ColorLabelSelect({
                     >
                       <X className="h-4 w-4" aria-hidden />
                     </button>
-                  </form>
+                  </div>
                 ) : (
                   <>
                     <button

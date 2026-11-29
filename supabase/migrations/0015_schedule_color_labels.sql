@@ -17,6 +17,8 @@
 --   5. tenant_id で必ずテナントに閉じる(RLS)。閲覧はテナント全員、書き込みは 現場リーダー / 事務 / 管理者 / system
 --      (予定そのものを書ける人と同じ)。
 --
+-- 適用状況: 2026-11-29 に本番(SakuraOS)へ適用済み(version 20261129023441)
+--
 -- 既存依存:
 --   - public.schedule_entries(0014)/ public.tenants / public.profiles
 --   - public.user_tenant_id() / public.user_role() / public.tg_set_updated_at()
