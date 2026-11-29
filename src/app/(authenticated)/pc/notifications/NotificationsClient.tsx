@@ -1,262 +1,283 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   Bell,
-  CheckCircle2,
-  CircleHelp,
+  CheckCheck,
+  CircleAlert,
   ClipboardEdit,
   FileCheck,
+  LoaderCircle,
   Megaphone,
   Search,
   ShieldAlert,
   ShieldCheck,
   TrendingUp,
+  type LucideIcon,
 } from "lucide-react";
-import { MetricCard, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import {
-  CATEGORY_META,
-  type NotificationCategory,
-  type NotificationPriority,
-  type NotificationRow,
-  type NotificationStatus,
-  PRIORITY_META,
-} from "./_data/mock-notifications";
+  markAllNotificationsRead,
+  markNotificationRead,
+  markNotificationUnread,
+} from "@/features/notifications/actions";
+import type { NotificationItem } from "@/features/notifications/queries";
 
-type CategoryFilter = "all" | NotificationCategory;
-type PriorityFilter = "all" | NotificationPriority;
-type StatusFilter = "all" | NotificationStatus;
-
-// カテゴリ → アイコン
-const CATEGORY_ICON: Record<NotificationCategory, typeof Bell> = {
-  report3: ClipboardEdit,
-  approval: FileCheck,
-  qualification: ShieldCheck,
-  incident: ShieldAlert,
-  project: TrendingUp,
-  system: Megaphone,
+/**
+ * 通知の種類の表示。category は通知を作った処理が付ける文字列で、ここに無いものは「その他」として出す。
+ * 色だけで区別させないよう、種類の名前を必ず文字で併記する。
+ */
+const CATEGORY_META: Record<string, { label: string; icon: LucideIcon; tone: string }> = {
+  approval: { label: "承認", icon: FileCheck, tone: "bg-amber-50 text-amber-700" },
+  incident: { label: "安全", icon: ShieldAlert, tone: "bg-rose-50 text-rose-700" },
+  report3: { label: "日報", icon: ClipboardEdit, tone: "bg-blue-50 text-blue-700" },
+  qualification: { label: "資格", icon: ShieldCheck, tone: "bg-emerald-50 text-emerald-700" },
+  project: { label: "案件", icon: TrendingUp, tone: "bg-sky-50 text-sky-700" },
+  system: { label: "システム", icon: Megaphone, tone: "bg-slate-100 text-slate-700" },
 };
+const OTHER_META = { label: "その他", icon: Bell, tone: "bg-slate-100 text-slate-700" };
+const metaOf = (category: string) => CATEGORY_META[category] ?? OTHER_META;
 
+type StatusFilter = "all" | "unread" | "read";
+
+const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/**
+ * 通知(PC)。自分あての通知を実データで表示する。
+ *
+ * - 左: 一覧(検索・種類・未読/既読で絞り込み)、右: 選んだ通知の内容
+ * - 通知を開くと既読になる。「未読に戻す」「すべて既読にする」もできる
+ * - 既読の変更は画面に先に反映し、保存に失敗したら元に戻してエラーを出す
+ *
+ * 優先度(緊急・要対応)とアーカイブは、通知のデータにその情報が無いため出さない
+ * (2026-11-29。それまでは見本の 18 件を表示していた)。
+ */
 export function NotificationsClient({
   notifications,
+  total,
+  failed,
 }: {
-  notifications: NotificationRow[];
+  notifications: NotificationItem[];
+  /** 自分あての通知の総数(一覧は新しい順に上限まで) */
+  total: number;
+  /** 読み込みに失敗したか */
+  failed: boolean;
 }) {
+  const [items, setItems] = useState(notifications);
+  useEffect(() => setItems(notifications), [notifications]);
+
   const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
-  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [selectedId, setSelectedId] = useState<string>(
-    notifications[0]?.id ?? "",
-  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, startSaving] = useTransition();
 
-  // KPI 計算
-  const kpis = useMemo(() => {
-    const unread = notifications.filter((n) => n.status === "unread").length;
-    const urgent = notifications.filter((n) => n.priority === "urgent").length;
-    const warn = notifications.filter((n) => n.priority === "warn").length;
-    const read = notifications.filter((n) => n.status === "read").length;
-    return { unread, urgent, warn, read };
-  }, [notifications]);
+  const unreadCount = items.filter((n) => !n.readAt).length;
+  // 絞り込みの「種類」は、実際に届いている通知にあるものだけを出す
+  const categories = useMemo(() => Array.from(new Set(items.map((n) => n.category))), [items]);
 
-  // フィルタ
   const filtered = useMemo(() => {
-    return notifications.filter((n) => {
-      if (categoryFilter !== "all" && n.category !== categoryFilter)
-        return false;
-      if (priorityFilter !== "all" && n.priority !== priorityFilter)
-        return false;
-      if (statusFilter !== "all" && n.status !== statusFilter) return false;
-      if (search) {
-        const q = search.toLowerCase();
-        if (
-          !n.title.toLowerCase().includes(q) &&
-          !n.detail.toLowerCase().includes(q) &&
-          !(n.related ?? "").toLowerCase().includes(q)
-        )
-          return false;
-      }
+    const q = search.trim().toLowerCase();
+    return items.filter((n) => {
+      if (categoryFilter !== "all" && n.category !== categoryFilter) return false;
+      if (statusFilter === "unread" && n.readAt) return false;
+      if (statusFilter === "read" && !n.readAt) return false;
+      if (q && !n.title.toLowerCase().includes(q) && !n.body.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [notifications, search, categoryFilter, priorityFilter, statusFilter]);
+  }, [items, search, categoryFilter, statusFilter]);
 
-  const selected =
-    notifications.find((n) => n.id === selectedId) ??
-    filtered[0] ??
-    notifications[0];
+  const selected = items.find((n) => n.id === selectedId) ?? null;
+
+  /** 画面に先に反映 → 保存 → 失敗したら元に戻す */
+  const save = (next: NotificationItem[], run: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
+    const before = items;
+    setItems(next);
+    setError(null);
+    startSaving(async () => {
+      let result: { ok: true } | { ok: false; error: string };
+      try {
+        result = await run();
+      } catch {
+        result = { ok: false, error: "通信に失敗しました。もう一度お試しください。" };
+      }
+      if (!result.ok) {
+        setItems(before);
+        setError(result.error);
+      }
+    });
+  };
+  const setRead = (id: string, read: boolean) =>
+    save(
+      items.map((n) => (n.id === id ? { ...n, readAt: read ? new Date().toISOString() : null } : n)),
+      () => (read ? markNotificationRead(id) : markNotificationUnread(id)),
+    );
+  const open = (n: NotificationItem) => {
+    setSelectedId(n.id);
+    if (!n.readAt) setRead(n.id, true);
+  };
+  const markAllRead = () => {
+    const now = new Date().toISOString();
+    save(
+      items.map((n) => (n.readAt ? n : { ...n, readAt: now })),
+      markAllNotificationsRead,
+    );
+  };
 
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-slate-50">
       <main className="flex flex-1 flex-col gap-3 px-4 py-3">
-        {/* ヘッダー */}
         <PageHeader
-          breadcrumbs={[
-            { label: "ホーム", href: "/pc/home" },
-            { label: "通知" },
-          ]}
+          breadcrumbs={[{ label: "ホーム", href: "/pc/home" }, { label: "通知" }]}
           icon={Bell}
           title="通知"
-          subtitle="すべての通知・アラート・承認依頼をここで一括管理。"
+          subtitle="あなたあての通知です。開くと既読になります。"
           actions={
-            <>
-              <button
-                type="button"
-                aria-label="検索"
-                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-slate-100"
-              >
-                <Search className="h-5 w-5 text-slate-700" aria-hidden />
-              </button>
-              <button
-                type="button"
-                aria-label="ヘルプ"
-                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-slate-100"
-              >
-                <CircleHelp className="h-5 w-5 text-slate-700" aria-hidden />
-              </button>
-              <button
-                type="button"
-                aria-label="通知"
-                className="relative flex h-8 w-8 items-center justify-center rounded-full hover:bg-slate-100"
-              >
-                <Bell className="h-5 w-5 text-slate-700" aria-hidden />
-                {kpis.unread > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 rounded-full bg-rose-600 px-1 py-0.5 text-[9px] font-bold leading-none text-white">
-                    {kpis.unread}
-                  </span>
-                )}
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={markAllRead}
+              disabled={unreadCount === 0 || isSaving}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <CheckCheck className="h-4 w-4" aria-hidden />
+              すべて既読にする
+            </button>
           }
         />
 
-        {/* 上段 KPI 4 cards */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
-          <MetricCard
-            icon={Bell}
-            accent="border-l-blue-500"
-            iconColor="text-blue-600"
-            label="未読"
-            value={`${kpis.unread} 件`}
-            subText="新規通知"
-          />
-          <MetricCard
-            icon={AlertCircle}
-            accent="border-l-rose-500"
-            iconColor="text-rose-600"
-            label="緊急"
-            value={`${kpis.urgent} 件`}
-            subText="即対応"
-          />
-          <MetricCard
-            icon={ShieldAlert}
-            accent="border-l-amber-500"
-            iconColor="text-amber-600"
-            label="要対応"
-            value={`${kpis.warn} 件`}
-            subText="承認・期限"
-          />
-          <MetricCard
-            icon={CheckCircle2}
-            accent="border-l-emerald-500"
-            iconColor="text-emerald-600"
-            label="既読"
-            value={`${kpis.read} 件`}
-            subText="対応済"
-          />
-        </div>
+        {failed && (
+          <div role="alert" className="flex items-start gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-[12px] text-rose-900">
+            <CircleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
+            通知を読み込めませんでした。画面を読み込み直してください(下の一覧が空でも、通知が無いとは限りません)。
+          </div>
+        )}
+        {error && (
+          <div role="alert" className="flex items-center gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-[12px] text-rose-900">
+            <CircleAlert className="h-4 w-4 flex-shrink-0" aria-hidden />
+            <span className="flex-1">{error}(表示は保存前の状態に戻しました)</span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="rounded px-2 py-0.5 hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            >
+              閉じる
+            </button>
+          </div>
+        )}
 
-        {/* Filter bar + 2-pane */}
-        <div className="grid flex-1 grid-cols-12 gap-3">
-          {/* 左 8: filter + list */}
+        <div className="grid flex-1 grid-cols-12 items-start gap-3">
           <div className="col-span-12 flex flex-col gap-2 lg:col-span-8">
-            {/* Filter bar */}
-            <section className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <div className="relative min-w-0 flex-1">
-                <Search
-                  className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                  aria-hidden
-                />
+            <section
+              aria-label="絞り込み"
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+            >
+              <div className="relative min-w-[160px] flex-1">
+                <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
                 <input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="タイトル / 内容 / 関連で検索"
+                  placeholder="タイトル・内容で検索"
+                  aria-label="通知を検索"
                   className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-7 pr-2 text-[12px] focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
                 />
               </div>
               <FilterSelect
+                label="種類"
                 value={categoryFilter}
-                onChange={(v) => setCategoryFilter(v as CategoryFilter)}
-                label="カテゴリ"
-                options={[
-                  { value: "all", label: "全て" },
-                  { value: "report3", label: "REPORT3" },
-                  { value: "approval", label: "承認" },
-                  { value: "qualification", label: "資格" },
-                  { value: "incident", label: "安全" },
-                  { value: "project", label: "案件" },
-                  { value: "system", label: "システム" },
-                ]}
+                onChange={setCategoryFilter}
+                options={[{ value: "all", label: "すべて" }, ...categories.map((c) => ({ value: c, label: metaOf(c).label }))]}
               />
               <FilterSelect
-                value={priorityFilter}
-                onChange={(v) => setPriorityFilter(v as PriorityFilter)}
-                label="優先度"
-                options={[
-                  { value: "all", label: "全て" },
-                  { value: "urgent", label: "緊急" },
-                  { value: "warn", label: "要対応" },
-                  { value: "info", label: "情報" },
-                ]}
-              />
-              <FilterSelect
+                label="状態"
                 value={statusFilter}
                 onChange={(v) => setStatusFilter(v as StatusFilter)}
-                label="状態"
                 options={[
-                  { value: "all", label: "全て" },
+                  { value: "all", label: "すべて" },
                   { value: "unread", label: "未読" },
                   { value: "read", label: "既読" },
                 ]}
               />
-              <div className="text-[11px] text-slate-500">
-                <span className="font-bold text-slate-900">{filtered.length}</span>{" "}
-                / {notifications.length} 件
-              </div>
+              <p className="text-[12px] text-slate-600" aria-live="polite">
+                未読 <strong className="tabular-nums text-slate-950">{unreadCount}</strong>件 / 表示{" "}
+                <span className="tabular-nums">{filtered.length}</span>件
+                {isSaving && <LoaderCircle className="ml-1 inline h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-label="保存中" />}
+              </p>
             </section>
 
-            {/* Notification list */}
-            <section className="flex-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-              <ul className="divide-y divide-slate-100" role="list">
-                {filtered.map((n) => {
-                  const isSelected = n.id === selected?.id;
-                  return (
-                    <NotificationListItem
-                      key={n.id}
-                      notification={n}
-                      selected={isSelected}
-                      onSelect={() => setSelectedId(n.id)}
-                    />
-                  );
-                })}
-                {filtered.length === 0 && (
-                  <li className="px-3 py-8 text-center text-[12px] text-slate-500">
-                    該当する通知がありません。フィルタ条件を変えてください。
-                  </li>
-                )}
-              </ul>
+            <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              {items.length === 0 ? (
+                <p className="px-3 py-10 text-center text-[13px] text-slate-600">
+                  {failed ? "通知を表示できません。" : "通知はまだありません。"}
+                </p>
+              ) : filtered.length === 0 ? (
+                <p className="px-3 py-10 text-center text-[13px] text-slate-600">
+                  条件に合う通知がありません。絞り込みを変えてください。
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {filtered.map((n) => {
+                    const meta = metaOf(n.category);
+                    const Icon = meta.icon;
+                    const isSelected = n.id === selectedId;
+                    const unread = !n.readAt;
+                    return (
+                      <li key={n.id}>
+                        <button
+                          type="button"
+                          aria-current={isSelected ? "true" : undefined}
+                          onClick={() => open(n)}
+                          className={`flex w-full items-start gap-2 px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${
+                            isSelected ? "bg-blue-50" : "hover:bg-slate-50"
+                          }`}
+                        >
+                          <span className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${meta.tone}`} aria-hidden>
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5">
+                              {unread && (
+                                <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">未読</span>
+                              )}
+                              <span className={`truncate text-[13px] ${unread ? "font-bold text-slate-950" : "font-medium text-slate-700"}`}>
+                                {n.title}
+                              </span>
+                            </span>
+                            {n.body && <span className="mt-0.5 block truncate text-[12px] text-slate-600">{n.body}</span>}
+                          </span>
+                          <span className="flex flex-shrink-0 flex-col items-end gap-1 text-[11px] text-slate-500">
+                            <span className="rounded border border-slate-200 px-1.5 py-0.5 font-bold text-slate-700">{meta.label}</span>
+                            <span className="whitespace-nowrap tabular-nums">{elapsed(n.createdAt)}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {total > items.length && (
+                <p className="border-t border-slate-100 px-3 py-2 text-[12px] text-slate-600">
+                  新しい順に {items.length}件を表示しています(全 {total}件)。
+                </p>
+              )}
             </section>
           </div>
 
-          {/* 右 4: detail panel */}
-          <aside className="col-span-12 lg:col-span-4">
+          <aside className="col-span-12 lg:col-span-4" aria-label="通知の内容">
             {selected ? (
-              <NotificationDetailPanel notification={selected} />
+              <DetailPanel notification={selected} disabled={isSaving} onToggleRead={() => setRead(selected.id, !selected.readAt)} />
             ) : (
-              <div className="rounded-lg border border-slate-200 bg-white p-4 text-[12px] text-slate-500">
-                通知を選択してください
+              <div className="rounded-lg border border-slate-200 bg-white p-4 text-[13px] text-slate-600">
+                {items.length === 0 ? "通知が届くと、ここに内容が表示されます。" : "左の一覧から通知を選ぶと、ここに内容が表示されます。"}
               </div>
             )}
           </aside>
@@ -266,26 +287,79 @@ export function NotificationsClient({
   );
 }
 
+function DetailPanel({
+  notification,
+  disabled,
+  onToggleRead,
+}: {
+  notification: NotificationItem;
+  disabled: boolean;
+  onToggleRead: () => void;
+}) {
+  const meta = metaOf(notification.category);
+  const Icon = meta.icon;
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+      <div className="flex items-start gap-2">
+        <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${meta.tone}`} aria-hidden>
+          <Icon className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold text-slate-600">{meta.label}</p>
+          <h2 className="mt-0.5 break-words text-[15px] font-black leading-snug text-slate-950">{notification.title}</h2>
+        </div>
+      </div>
+      {notification.body && <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-slate-800">{notification.body}</p>}
+      <dl className="space-y-1.5 border-t border-slate-100 pt-3 text-[12px]">
+        <div className="flex justify-between gap-2">
+          <dt className="text-slate-600">受信日時</dt>
+          <dd className="font-bold tabular-nums text-slate-900">{dateTimeFormat.format(new Date(notification.createdAt))}</dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="text-slate-600">状態</dt>
+          <dd className="font-bold text-slate-900">{notification.readAt ? "既読" : "未読"}</dd>
+        </div>
+      </dl>
+      <div className="flex flex-col gap-2">
+        {notification.linkUrl && (
+          <Link
+            href={notification.linkUrl}
+            className="flex items-center justify-center rounded-md bg-blue-700 px-3 py-2 text-[13px] font-bold text-white hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
+          >
+            関連する画面を開く
+          </Link>
+        )}
+        <button
+          type="button"
+          onClick={onToggleRead}
+          disabled={disabled}
+          className="flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-[13px] font-bold text-slate-800 hover:bg-slate-50 disabled:cursor-wait disabled:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+          {notification.readAt ? "未読に戻す" : "既読にする"}
+        </button>
+      </div>
+    </section>
+  );
+}
 
 function FilterSelect({
+  label,
   value,
   onChange,
-  label,
   options,
 }: {
+  label: string;
   value: string;
   onChange: (v: string) => void;
-  label: string;
   options: Array<{ value: string; label: string }>;
 }) {
   return (
-    <label className="flex items-center gap-1 text-[11px] text-slate-500">
-      <span className="hidden md:inline">{label}:</span>
+    <label className="flex items-center gap-1 text-[12px] text-slate-600">
+      {label}
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-        aria-label={label}
+        className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[12px] font-medium text-slate-800 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -297,182 +371,13 @@ function FilterSelect({
   );
 }
 
-function NotificationListItem({
-  notification,
-  selected,
-  onSelect,
-}: {
-  notification: NotificationRow;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const Icon = CATEGORY_ICON[notification.category];
-  const catMeta = CATEGORY_META[notification.category];
-  const priMeta = PRIORITY_META[notification.priority];
-  const isUnread = notification.status === "unread";
-
-  return (
-    <li>
-      <button
-        type="button"
-        aria-current={selected ? "true" : undefined}
-        onClick={onSelect}
-        className={`flex w-full items-start gap-2 px-3 py-2.5 text-left transition-colors ${
-          selected ? "bg-blue-50" : "hover:bg-slate-50"
-        }`}
-      >
-        {/* カテゴリアイコン */}
-        <span
-          className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ${catMeta.bg} ${catMeta.iconColor}`}
-          aria-hidden
-        >
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-
-        {/* 中央: タイトル + 詳細 + 関連 */}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            {isUnread && (
-              <span
-                className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-blue-600"
-                aria-label="未読"
-              />
-            )}
-            <div
-              className={`truncate text-[12px] ${
-                isUnread ? "font-bold text-slate-950" : "font-medium text-slate-700"
-              }`}
-            >
-              {notification.title}
-            </div>
-          </div>
-          <div className="mt-0.5 truncate text-[11px] text-slate-500">
-            {notification.detail}
-          </div>
-          {notification.related && (
-            <div className="mt-0.5 truncate text-[10px] text-slate-400">
-              関連: {notification.related}
-            </div>
-          )}
-        </div>
-
-        {/* 右: 優先度 pill + 時刻 */}
-        <div className="flex flex-shrink-0 flex-col items-end gap-1">
-          <span
-            className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${priMeta.pill}`}
-          >
-            <span className={`h-1 w-1 rounded-full ${priMeta.dot}`} aria-hidden />
-            {priMeta.label}
-          </span>
-          <span className="whitespace-nowrap text-[10px] text-slate-400">
-            {notification.elapsed}
-          </span>
-        </div>
-      </button>
-    </li>
-  );
-}
-
-function NotificationDetailPanel({
-  notification,
-}: {
-  notification: NotificationRow;
-}) {
-  const Icon = CATEGORY_ICON[notification.category];
-  const catMeta = CATEGORY_META[notification.category];
-  const priMeta = PRIORITY_META[notification.priority];
-
-  return (
-    <section className="flex flex-col gap-2">
-      {/* Header */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <div className="mb-2 flex items-start gap-2">
-          <span
-            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${catMeta.bg} ${catMeta.iconColor}`}
-            aria-hidden
-          >
-            <Icon className="h-4 w-4" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${priMeta.pill}`}
-              >
-                <span
-                  className={`h-1 w-1 rounded-full ${priMeta.dot}`}
-                  aria-hidden
-                />
-                {priMeta.label}
-              </span>
-              <span className="text-[10px] font-bold text-slate-500">
-                {catMeta.label}
-              </span>
-            </div>
-            <h2 className="mt-1 text-[14px] font-black leading-tight text-slate-950">
-              {notification.title}
-            </h2>
-          </div>
-        </div>
-        <p className="text-[11px] leading-relaxed text-slate-700">
-          {notification.detail}
-        </p>
-      </div>
-
-      {/* Meta */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <h3 className="mb-2 text-[12px] font-black text-slate-950">情報</h3>
-        <dl className="space-y-1.5 text-[11px]">
-          <Row label="受信日時" value={notification.createdAt} />
-          <Row label="経過" value={notification.elapsed} />
-          {notification.related && (
-            <Row label="関連" value={notification.related} />
-          )}
-          <Row
-            label="状態"
-            value={notification.status === "unread" ? "未読" : "既読"}
-          />
-        </dl>
-      </div>
-
-      {/* Actions */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <h3 className="mb-2 text-[12px] font-black text-slate-950">
-          クイックアクション
-        </h3>
-        <div className="flex flex-col gap-1.5">
-          {notification.actionLabel && (
-            <Link
-              href={notification.href}
-              className="flex items-center justify-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700 transition-colors hover:bg-blue-100"
-            >
-              {notification.actionLabel}
-            </Link>
-          )}
-          <button
-            type="button"
-            className="flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 transition-colors hover:bg-slate-50"
-          >
-            {notification.status === "unread" ? "既読にする" : "未読に戻す"}
-          </button>
-          <button
-            type="button"
-            className="flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[11px] font-bold text-slate-500 transition-colors hover:bg-slate-50"
-          >
-            アーカイブ
-          </button>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-start justify-between gap-2">
-      <span className="text-slate-500">{label}</span>
-      <span className="break-words text-right font-bold text-slate-900">
-        {value}
-      </span>
-    </div>
-  );
+/** 「30分前」「5時間前」「3日前」。7 日以上前は日付で出す */
+function elapsed(iso: string): string {
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60_000));
+  if (minutes < 60) return `${Math.max(1, minutes)}分前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}時間前`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}日前`;
+  return new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric" }).format(new Date(iso));
 }

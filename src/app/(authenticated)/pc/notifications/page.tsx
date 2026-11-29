@@ -1,27 +1,18 @@
 import { requireSession } from "@/server/auth/session";
+import { loadMyNotifications } from "@/features/notifications/queries";
 import { NotificationsClient } from "./NotificationsClient";
-import { MOCK_NOTIFICATIONS } from "./_data/mock-notifications";
 
 export const dynamic = "force-dynamic";
 
 /**
- * 通知画面(PC desktop 版)。
+ * 通知(PC)。自分あての通知を実データで表示する(notifications テーブル)。
  *
- * 参照画像「通知.png」準拠の 2-pane layout:
- *  - 上部 KPI 4 cards(未読 / 緊急 / 要対応 / 既読)
- *  - Filter bar(検索 + カテゴリ tabs + 並び替え)
- *  - 左 list(各通知:アイコン + タイトル + 詳細 + 経過時間 + 優先度 pill)
- *  - 右 detail panel(選択通知の本文 + 関連 + クイックアクション)
- *
- * ダッシュボードヘッダー 🔔12 とサイドバー badge「通知 12」と連動:
- *  - 未読件数 12 が一致するように mock を設計済
- *
- * TODO(P12-03-data): 実 DB から notifications を取得
- * (現状は配管業向け 18 件 mock データ)。
+ * 通知は、ほかの処理(ヒヤリハットの報告・領収書の提出など)が作成する。
+ * この画面は「読む・既読にする・関連する画面へ進む」だけを行い、通知そのものは作らない。
+ * 未読の件数は、サイドバーとホームのベルにも同じ数字が出る(pc/layout.tsx・pc/home)。
  */
 export default async function PcNotificationsPage() {
-  await requireSession();
-
-  // 現状は mock データを直接渡す。将来 Supabase fetch に置換。
-  return <NotificationsClient notifications={MOCK_NOTIFICATIONS} />;
+  const session = await requireSession();
+  const { items, total, failed } = await loadMyNotifications(session);
+  return <NotificationsClient notifications={items} total={total} failed={failed} />;
 }
