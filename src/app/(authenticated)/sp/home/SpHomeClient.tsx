@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { FEATURES } from "@/lib/feature-flags";
 import {
   Bell,
   Building2,
@@ -318,7 +319,9 @@ export function SpHomeClient({
         </div>
       </section>
 
-      {/* ゲーミフィケーション card */}
+      {/* ゲーミフィケーション card(機能を無効にしているときは出さない。src/lib/feature-flags.ts) */}
+      {FEATURES.quests && (
+      <>
       <section className="mb-3 rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-amber-50 p-4 shadow-sm">
         <div className="mb-2 flex items-center justify-between">
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
@@ -405,6 +408,8 @@ export function SpHomeClient({
           <div className="h-full bg-blue-500" style={{ width: "72%" }} />
         </div>
       </section>
+      </>
+      )}
 
       {/* お知らせ */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

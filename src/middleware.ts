@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isDisabledFeaturePath } from "@/lib/feature-flags";
 
 type CookieToSet = {
   name: string;
@@ -28,6 +29,12 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
  * - 5 秒のソフトタイムアウト + try/catch で堅牢性を担保する。
  */
 export async function middleware(request: NextRequest) {
+  // いま無効にしている機能(src/lib/feature-flags.ts)の画面は、URL を直接開いてもホームへ戻す
+  const { pathname } = request.nextUrl;
+  if (isDisabledFeaturePath(pathname)) {
+    return NextResponse.redirect(new URL(pathname.startsWith("/sp") ? "/sp/home" : "/pc/home", request.url));
+  }
+
   let response = NextResponse.next({
     request,
   });

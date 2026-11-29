@@ -1,5 +1,6 @@
 "use client";
 
+import { isDisabledFeaturePath } from "@/lib/feature-flags";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -213,7 +214,9 @@ export function Sidebar({
   //      → ローカル npm run dev では従来通り表示される
   const isDev =
     role === "system" && process.env.NODE_ENV !== "production";
-  const visibleNav = NAV_ITEMS.filter((it) => !it.show || it.show(role));
+  // 役割で見せないもの + いま無効にしている機能(src/lib/feature-flags.ts)を除く
+  const visibleNav = NAV_ITEMS.filter((it) => (!it.show || it.show(role)) && !isDisabledFeaturePath(it.href));
+  const visibleDev = DEV_ITEMS.filter((it) => !isDisabledFeaturePath(it.href));
   const initials = displayName.slice(0, 1).toUpperCase();
   const brandName = tenantName.includes("REPORT3") ? tenantName : "REPORT3";
 
@@ -254,7 +257,7 @@ export function Sidebar({
               開発者メニュー
             </div>
             <ul className="space-y-1 px-4">
-              {DEV_ITEMS.map((item) => (
+              {visibleDev.map((item) => (
                 <NavLink
                   key={item.href}
                   item={item}

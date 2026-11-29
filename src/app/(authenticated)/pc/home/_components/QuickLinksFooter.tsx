@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isDisabledFeaturePath } from "@/lib/feature-flags";
 
 const LINKS = [
   { href: "/sp/report3/new", label: "REPORT3入力" },
@@ -9,10 +10,12 @@ const LINKS = [
 ];
 
 export function QuickLinksFooter() {
+  // いま無効にしている機能(車両・工具など)へのリンクは出さない
+  const links = LINKS.filter((l) => !isDisabledFeaturePath(l.href));
   return (
     <nav aria-label="よく使うリンク" className="flex h-full items-center">
-      <ul className="grid w-full grid-cols-5 gap-2">
-        {LINKS.map((l) => (
+      <ul className="grid w-full grid-flow-col auto-cols-fr gap-2">
+        {links.map((l) => (
           <li key={l.href}>
             <Link
               href={l.href}

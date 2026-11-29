@@ -7,12 +7,13 @@
  * - 読み込みに失敗した項目は warnings に入れて返す(失敗を「0 件」に見せないため)
  * - 売上・原価は、見てよい役割(事務 / 管理者 / system)のときだけ読み込む
  *
- * 既知の課題: 問い合わせの数が多い(役割により 11〜15 本を並列)。
+ * 既知の課題: 問い合わせの数が多い(役割により 8〜12 本を並列。クエストを有効にすると +3 本)。
  * 件数が増えて遅くなったら、月ごとの集計を DB 側(view / RPC)に移すこと。
  */
 
 import { createClient } from "@/lib/supabase/server";
 import type { SessionContext } from "@/server/auth/session";
+import { FEATURES } from "@/lib/feature-flags";
 import {
   CHART_MONTHS,
   QUALIFICATION_WARN_DAYS,
@@ -78,6 +79,11 @@ export type DashboardFinance = {
   monthly: MonthlyFinance[];
   /** グラフに出せる数字が 1 つでもあるか */
   hasMonthlyData: boolean;
+  /**
+   * 時給が未設定の現場メンバー(現場リーダー・作業員)の人数。
+   * この人たちの作業時間は人件費に入らない(= 原価が実際より少なく、利益が多く出る)ので、画面で知らせる
+   */
+  membersWithoutRate: number;
 };
 
 export type DashboardData = {
@@ -96,11 +102,12 @@ export type DashboardData = {
   sites: SiteActivityRow[];
   /** 売上・原価を見られない役割では null */
   finance: DashboardFinance | null;
+  /** クエスト・バッジ。機能を無効にしているとき(feature-flags.ts の quests)は null で、読み込みもしない */
   gamification: {
     quests: { id: string; name: string; description: string; targetCount: number; rewardXp: number }[];
     badgeTotal: number;
     badgeOwned: number;
-  };
+  } | null;
   notices: {
     unreadCount: number;
     rows: { id: string; title: string; createdAt: string; href: string | null }[];
@@ -112,7 +119,7 @@ export type DashboardData = {
 const FINANCE_ROLES = ["office", "ceo", "system"];
 const MANAGER_ROLES = ["leader", "office", "ceo", "system"];
 /** 一覧に出す件数 */
-const APPROVAL_ROWS = 5;
+const APPROVAL_ROWS = 12;
 const SITE_ROWS = 6;
 const NOTICE_ROWS = 4;
 const QUEST_ROWS = 3;
@@ -209,19 +216,25 @@ export async function loadDashboard(session: SessionContext): Promise<DashboardD
           .in("severity", ["high", "critical"])
           .neq("status", "resolved")
       : empty,
-    supabase
-      .from("quests")
-      .select("id, display_name, description, target_count, reward_xp")
-      .eq("tenant_id", tenantId)
-      .eq("is_active", true)
-      .order("sort_order")
-      .limit(QUEST_ROWS),
-    supabase.from("badges").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("is_active", true),
-    supabase
-      .from("user_badges")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .eq("user_id", session.userId),
+    FEATURES.quests
+      ? supabase
+          .from("quests")
+          .select("id, display_name, description, target_count, reward_xp")
+          .eq("tenant_id", tenantId)
+          .eq("is_active", true)
+          .order("sort_order")
+          .limit(QUEST_ROWS)
+      : empty,
+    FEATURES.quests
+      ? supabase.from("badges").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("is_active", true)
+      : empty,
+    FEATURES.quests
+      ? supabase
+          .from("user_badges")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", tenantId)
+          .eq("user_id", session.userId)
+      : empty,
     canSeeFinance
       ? supabase
           .from("invoices")
@@ -365,6 +378,7 @@ export async function loadDashboard(session: SessionContext): Promise<DashboardD
       fiscal: sumFinance(fiscalStart, revenue, cost),
       monthly,
       hasMonthlyData: monthly.some((m) => m.revenueYen !== 0 || m.costYen !== 0),
+      membersWithoutRate: profiles.filter((p) => fieldMembers.has(p.id) && !(Number(p.hourly_rate_cents) > 0)).length,
     };
   }
 
@@ -416,6 +430,10 @@ export async function loadDashboard(session: SessionContext): Promise<DashboardD
     tasks.push({ key: "overdue", tag: "対応", label: "支払期限を過ぎた請求を確認する", count: overdueCount, unit: "件", href: "/pc/invoices" });
   }
 
+  // すぐ対応するもの(必須)を上に。同じ種類の中では、作った順のまま
+  const TAG_ORDER: Record<DashboardTask["tag"], number> = { 必須: 0, 確認: 1, 対応: 2 };
+  tasks.sort((a, b) => TAG_ORDER[a.tag] - TAG_ORDER[b.tag]);
+
   return {
     today,
     input: {
@@ -428,7 +446,9 @@ export async function loadDashboard(session: SessionContext): Promise<DashboardD
     tasks,
     sites,
     finance,
-    gamification: {
+    gamification: !FEATURES.quests
+      ? null
+      : {
       quests: quests.map((q) => ({
         id: q.id,
         name: q.display_name,

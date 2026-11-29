@@ -78,6 +78,21 @@ export default async function PcHomePage() {
           </div>
         )}
 
+        {finance && finance.membersWithoutRate > 0 && (
+          <p
+            role="note"
+            className="mb-2 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
+          >
+            <CircleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
+            <span>
+              時給が未設定のメンバーが {finance.membersWithoutRate}名います。この方々の作業時間は人件費に入っていないため、原価は実際より少なく、利益率は高く表示されています。
+              <Link href="/pc/users" className="ml-1 font-bold underline">
+                メンバーの設定へ
+              </Link>
+            </span>
+          </p>
+        )}
+
         <section
           aria-label="主要な数字"
           className={`dashboard-kpi-grid mb-1.5 grid grid-cols-1 gap-3 md:grid-cols-2 ${finance ? "lg:grid-cols-4" : ""}`}
@@ -173,21 +188,24 @@ export default async function PcHomePage() {
           {/* 中央列: 承認待ち一覧 + クエスト・バッジ */}
           <div className="col-span-12 flex flex-col gap-2 lg:col-span-5">
             {isManager && (
-              <div className="h-[180px] min-h-0">
+              // クエスト・バッジの欄が無いとき(機能を無効にしているとき)は、承認待ちを縦いっぱいに使う
+              <div className={`${data.gamification ? "h-[180px]" : "h-[448px]"} min-h-0`}>
                 <PanelCard title="承認待ちの日報(古い順)" href="/pc/approvals" hrefLabel="すべて見る">
-                  <ApprovalQueueTable rows={approvals.rows} total={approvals.count} />
+                  <ApprovalQueueTable rows={approvals.rows.slice(0, data.gamification ? 5 : 12)} total={approvals.count} />
                 </PanelCard>
               </div>
             )}
-            <div className="h-[260px] min-h-0">
-              <PanelCard title="クエスト・バッジ">
-                <QuestBadgeSummary
-                  quests={data.gamification.quests}
-                  badgeOwned={data.gamification.badgeOwned}
-                  badgeTotal={data.gamification.badgeTotal}
-                />
-              </PanelCard>
-            </div>
+            {data.gamification && (
+              <div className="h-[260px] min-h-0">
+                <PanelCard title="クエスト・バッジ">
+                  <QuestBadgeSummary
+                    quests={data.gamification.quests}
+                    badgeOwned={data.gamification.badgeOwned}
+                    badgeTotal={data.gamification.badgeTotal}
+                  />
+                </PanelCard>
+              </div>
+            )}
           </div>
 
           {/* 右列: 本日の稼働現場 + 売上・原価・利益 */}
