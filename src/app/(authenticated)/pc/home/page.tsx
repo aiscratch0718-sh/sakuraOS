@@ -1,239 +1,208 @@
 import Link from "next/link";
-import { Bell, CircleHelp, Search } from "lucide-react";
+import { Bell, CircleAlert } from "lucide-react";
 import { requireSession } from "@/server/auth/session";
 import { KpiCard } from "@/components/ui/KpiCard";
-import {
-  getActiveSitesToday,
-  getDashboardKpis,
-} from "@/features/dashboard/queries";
+import { loadDashboard } from "@/features/dashboard/queries";
+import { STALE_APPROVAL_DAYS, formatYen } from "@/features/dashboard/metrics";
 import { ApprovalQueueTable } from "./_components/ApprovalQueueTable";
-import { DispatchMapPreview } from "./_components/DispatchMapPreview";
 import { MiniDonut } from "./_components/MiniDonut";
 import { NoticesPanel } from "./_components/NoticesPanel";
 import { QuestBadgeSummary } from "./_components/QuestBadgeSummary";
 import { QuickLinksFooter } from "./_components/QuickLinksFooter";
 import { RevenueCostProfitChart } from "./_components/RevenueCostProfitChart";
 import { RoleTabs } from "./_components/RoleTabs";
-import { SiteProgressTable } from "./_components/SiteProgressTable";
+import { SiteActivityTable } from "./_components/SiteActivityTable";
+import { TodaySitesList } from "./_components/TodaySitesList";
 import { TodayTasksList } from "./_components/TodayTasksList";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * ホーム(ダッシュボード)。
+ *
+ * 表示する数字・一覧はすべて実データ(src/features/dashboard/queries.ts)。
+ * データが無いときは 0 件・「—」・「まだありません」をそのまま出し、見本の数字では埋めない
+ * (2026-11-29。それまでは未請求額・利益率・一覧などが固定の見本の値だった)。
+ *
+ * 役割による出し分け:
+ *  - 未入金・利益率・売上のグラフ: 事務 / 管理者 / system だけ(データも読み込まない)
+ *  - 現場別の稼働・本日の稼働現場: 現場リーダー以上
+ */
 export default async function PcHomePage() {
   const session = await requireSession();
-
-  const [kpis, sites] = await Promise.all([
-    getDashboardKpis(),
-    getActiveSitesToday(6),
-  ]);
-
-  const inputRate =
-    kpis.activeMemberTotal > 0
-      ? Math.round((kpis.attendanceCount / kpis.activeMemberTotal) * 100)
-      : 0;
-
-  const unbilledYen = 12_450_000;
-  const unbilledCount = 7;
-  const unbilledDeltaYen = 1_230_000;
-  const profitRatePct = 18.6;
-  const profitYen = 24_680_000;
-  const revenueYen = 132_600_000;
-  const profitDeltaPt = 2.4;
-  const urgentApprovalCount = Math.min(3, kpis.needApprovalCount);
-  const approvalDeltaCount = -2;
-  const inputDeltaPt = 12;
+  const data = await loadDashboard(session);
 
   const role = session.role;
-  const canSeeMap =
-    role === "leader" || role === "office" || role === "ceo" || role === "system";
-  const canSeeRevenue = role === "office" || role === "ceo" || role === "system";
-  const canSeeSiteProgress =
-    role === "leader" || role === "office" || role === "ceo" || role === "system";
+  const isManager = role === "leader" || role === "office" || role === "ceo" || role === "system";
+  const { input, approvals, finance } = data;
+  const fiscalStartLabel = finance
+    ? `${Number(finance.fiscalStart.slice(0, 4))}年${Number(finance.fiscalStart.slice(5, 7))}月〜`
+    : "";
 
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-slate-50">
       <header className="dashboard-home-header sticky top-0 z-20 flex min-h-[52px] items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-6 backdrop-blur">
         <div className="min-w-0 shrink">
-          <h1 className="text-[20px] font-black leading-tight tracking-normal text-slate-950">
-            ホーム
-          </h1>
+          <h1 className="text-[20px] font-black leading-tight tracking-normal text-slate-950">ホーム</h1>
           <p className="mt-0.5 text-[12px] text-slate-600">
-            業務の全体状況を確認し、今日の行動を始めましょう。
+            {Number(data.today.slice(5, 7))}月{Number(data.today.slice(8))}日の状況です。
           </p>
         </div>
         <div className="flex items-center gap-3">
           <RoleTabs role={role} />
-          <div className="flex items-center gap-4 text-slate-900">
-            <button
-              type="button"
-              aria-label="検索"
-              className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-slate-100"
-            >
-              <Search className="h-5 w-5" aria-hidden />
-            </button>
-            <button
-              type="button"
-              aria-label="ヘルプ"
-              className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-slate-100"
-            >
-              <CircleHelp className="h-5 w-5" aria-hidden />
-            </button>
-            <button
-              type="button"
-              aria-label="通知"
-              className="relative flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-slate-100"
-            >
-              <Bell className="h-5 w-5" aria-hidden />
+          <Link
+            href="/pc/notifications"
+            aria-label={data.notices.unreadCount > 0 ? `通知(未読 ${data.notices.unreadCount}件)` : "通知(未読なし)"}
+            className="relative flex h-10 w-10 items-center justify-center rounded-full text-slate-900 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <Bell className="h-5 w-5" aria-hidden />
+            {data.notices.unreadCount > 0 && (
               <span className="absolute -right-0.5 top-0 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                12
+                {data.notices.unreadCount > 99 ? "99+" : data.notices.unreadCount}
               </span>
-            </button>
-          </div>
+            )}
+          </Link>
         </div>
       </header>
 
       <main className="dashboard-home-main flex flex-1 flex-col px-6 py-2">
+        {data.warnings.length > 0 && (
+          <div
+            role="alert"
+            className="mb-2 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
+          >
+            <CircleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
+            <span>
+              一部のデータを読み込めませんでした({data.warnings.join("、")})。該当する欄は実際より少なく表示されている可能性があります。画面を読み込み直してください。
+            </span>
+          </div>
+        )}
+
         <section
-          aria-label="主要 KPI"
-          className="dashboard-kpi-grid mb-1.5 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4"
+          aria-label="主要な数字"
+          className={`dashboard-kpi-grid mb-1.5 grid grid-cols-1 gap-3 md:grid-cols-2 ${finance ? "lg:grid-cols-4" : ""}`}
         >
           <KpiCard
             accent="blue"
-            label="本日の入力率"
-            value={inputRate}
-            unit="%"
-            subText={`入力済 ${kpis.attendanceCount} / 対象 ${kpis.activeMemberTotal}件`}
-            trend={{ dir: "up", value: `+${inputDeltaPt}pt`, comparison: "前日比" }}
+            label="本日の日報の入力率"
+            value={input.ratePct ?? "—"}
+            unit={input.ratePct === null ? undefined : "%"}
+            subText={
+              input.target > 0 ? `入力済 ${input.submitted}名 / 対象 ${input.target}名` : "対象のメンバー(現場リーダー・作業員)がいません"
+            }
+            trend={
+              input.deltaPt === null
+                ? undefined
+                : {
+                    dir: input.deltaPt > 0 ? "up" : input.deltaPt < 0 ? "down" : "flat",
+                    value: `${input.deltaPt > 0 ? "+" : ""}${input.deltaPt}pt`,
+                    comparison: "前日比",
+                  }
+            }
             href="/pc/reports"
-            hrefLabel="詳細へ"
+            hrefLabel="日報一覧へ"
           >
-            {/* 参照画像準拠: 入力率ドーナツは青系
-                (KPI #1 全体の blue アクセントと統一) */}
-            <MiniDonut
-              value={inputRate}
-              size={48}
-              stroke={5}
-              color="#2568c8"
-              trackColor="#dbeafe"
-            />
+            {input.ratePct !== null && (
+              <MiniDonut value={input.ratePct} size={48} stroke={5} color="#2568c8" trackColor="#dbeafe" />
+            )}
           </KpiCard>
 
           <KpiCard
             accent="p1"
-            label="承認待ち"
-            value={kpis.needApprovalCount}
+            label="日報の承認待ち"
+            value={approvals.count}
             unit="件"
-            subText={`うち 緊急 ${urgentApprovalCount}件`}
-            trend={{
-              dir:
-                approvalDeltaCount < 0
-                  ? "down"
-                  : approvalDeltaCount > 0
-                    ? "up"
-                    : "flat",
-              value: `${Math.abs(approvalDeltaCount)}件`,
-              comparison: "前日比",
-            }}
+            subText={
+              approvals.count === 0
+                ? "承認待ちはありません"
+                : `うち ${STALE_APPROVAL_DAYS}日以上たっているもの ${approvals.staleCount}件`
+            }
             href="/pc/approvals"
             hrefLabel="一覧へ"
           />
 
-          <KpiCard
-            accent="p4"
-            label="未請求(確定分)"
-            value={`¥${unbilledYen.toLocaleString("ja-JP")}`}
-            subText={`件数 ${unbilledCount}件`}
-            trend={{
-              dir: "up",
-              value: `+¥${unbilledDeltaYen.toLocaleString("ja-JP")}`,
-              comparison: "前日比",
-            }}
-            href="/pc/invoices"
-            hrefLabel="一覧へ"
-          />
+          {finance && (
+            <>
+              <KpiCard
+                accent="p4"
+                label="未入金(発行済みの請求)"
+                value={formatYen(finance.unpaidYen)}
+                subText={
+                  finance.unpaidCount === 0
+                    ? "未入金の請求はありません"
+                    : `${finance.unpaidCount}件(うち期限超過 ${finance.overdueCount}件)・税込`
+                }
+                href="/pc/invoices"
+                hrefLabel="請求一覧へ"
+              />
 
-          <KpiCard
-            accent="p3"
-            label="利益率(今期累計)"
-            value={profitRatePct.toFixed(1)}
-            unit="%"
-            subText={`利益 ¥${profitYen.toLocaleString("ja-JP")} / 売上 ¥${revenueYen.toLocaleString("ja-JP")}`}
-            trend={{ dir: "up", value: `+${profitDeltaPt}pt`, comparison: "前期比" }}
-            href="/pc/cost"
-            hrefLabel="詳細へ"
-          />
+              <KpiCard
+                accent="p3"
+                label={`利益率(今期 ${fiscalStartLabel}・概算)`}
+                value={finance.fiscal.profitRatePct === null ? "—" : finance.fiscal.profitRatePct.toFixed(1)}
+                unit={finance.fiscal.profitRatePct === null ? undefined : "%"}
+                subText={
+                  finance.fiscal.profitRatePct === null
+                    ? "今期に発行した請求がまだありません"
+                    : `利益 ${formatYen(finance.fiscal.profitYen)} / 売上 ${formatYen(finance.fiscal.revenueYen)}(税抜)`
+                }
+                href="/pc/cost"
+                hrefLabel="原価管理へ"
+              />
+            </>
+          )}
         </section>
 
-        {/* panel-grid を 3 列の column-based flex 構造に。
-            各列が独立した row 高さを持つことで、右列だけ「配置マップ広め + 売上短め」を実現。
-            上段(今日のやること/承認待ち/配置マップ)col-span 3/5/4
-            下段(現場別進捗/クエスト・バッジ/売上原価利益)col-span 3/5/4(下段も合わせる) */}
-        <section
-          aria-label="今日の業務と進捗"
-          className="dashboard-panel-grid mb-1.5 grid grid-cols-12 gap-2"
-        >
-          {/* === 左列 col-span-3: 今日のやること(180px) + 現場別進捗(260px) === */}
+        <section aria-label="今日の業務と状況" className="dashboard-panel-grid mb-1.5 grid grid-cols-12 gap-2">
+          {/* 左列: 今日のやること + 現場別の稼働 */}
           <div className="col-span-12 flex flex-col gap-2 lg:col-span-3">
             <div className="h-[180px] min-h-0">
-              <PanelCard
-                title="今日のやること"
-                href="/pc/tasks"
-                hrefLabel="すべてのタスクを見る"
-              >
-                <TodayTasksList />
+              <PanelCard title="今日のやること">
+                <TodayTasksList tasks={data.tasks} />
               </PanelCard>
             </div>
-            {canSeeSiteProgress && (
+            {isManager && (
               <div className="h-[260px] min-h-0">
-                <PanelCard title="現場別進捗" href="/pc/projects" hrefLabel="すべて見る">
-                  <SiteProgressTable />
+                <PanelCard title="現場別の稼働" href="/pc/projects" hrefLabel="案件一覧へ">
+                  <SiteActivityTable rows={data.sites} />
                 </PanelCard>
               </div>
             )}
           </div>
 
-          {/* === 中央列 col-span-5: 承認待ち一覧(180px) + クエスト・バッジ(260px) === */}
+          {/* 中央列: 承認待ち一覧 + クエスト・バッジ */}
           <div className="col-span-12 flex flex-col gap-2 lg:col-span-5">
-            <div className="h-[180px] min-h-0">
-              <PanelCard title="承認待ち一覧" href="/pc/approvals" hrefLabel="すべて見る">
-                <ApprovalQueueTable />
-              </PanelCard>
-            </div>
-            {canSeeMap && (
-              <div className="h-[260px] min-h-0">
-                <PanelCard title="クエスト・バッジ">
-                  <QuestBadgeSummary />
+            {isManager && (
+              <div className="h-[180px] min-h-0">
+                <PanelCard title="承認待ちの日報(古い順)" href="/pc/approvals" hrefLabel="すべて見る">
+                  <ApprovalQueueTable rows={approvals.rows} total={approvals.count} />
                 </PanelCard>
               </div>
             )}
+            <div className="h-[260px] min-h-0">
+              <PanelCard title="クエスト・バッジ">
+                <QuestBadgeSummary
+                  quests={data.gamification.quests}
+                  badgeOwned={data.gamification.badgeOwned}
+                  badgeTotal={data.gamification.badgeTotal}
+                />
+              </PanelCard>
+            </div>
           </div>
 
-          {/* === 右列 col-span-4: 配置マップ(240px、taller) + 売上原価利益(200px、shorter) ===
-              畠中様指示: 売上カードの余白を削り、マップを縦に大きく */}
+          {/* 右列: 本日の稼働現場 + 売上・原価・利益 */}
           <div className="col-span-12 flex flex-col gap-2 lg:col-span-4">
-            <div className="h-[240px] min-h-0">
-              {canSeeMap ? (
-                <PanelCard
-                  title="配置マップ（稼働中の現場)"
-                  href="/pc/dispatch-map"
-                  hrefLabel="すべて見る"
-                >
-                  <DispatchMapPreview sites={sites} />
-                </PanelCard>
-              ) : (
-                <PanelCard title="クエスト・バッジ">
-                  <QuestBadgeSummary />
-                </PanelCard>
-              )}
-            </div>
-            {canSeeRevenue && (
+            {isManager && (
               <div className="h-[200px] min-h-0">
-                <PanelCard
-                  title="売上・原価・利益(今期累計)"
-                  href="/pc/reports/finance"
-                  hrefLabel="詳細へ"
-                >
-                  <RevenueCostProfitChart />
+                <PanelCard title="本日の稼働現場" href="/pc/schedules" hrefLabel="手配表へ">
+                  <TodaySitesList rows={data.sites} />
+                </PanelCard>
+              </div>
+            )}
+            {finance && (
+              <div className="h-[240px] min-h-0">
+                <PanelCard title="売上・原価・利益(直近6か月・概算)" href="/pc/cost" hrefLabel="原価管理へ">
+                  <RevenueCostProfitChart data={finance.monthly} hasData={finance.hasMonthlyData} />
                 </PanelCard>
               </div>
             )}
@@ -245,8 +214,8 @@ export default async function PcHomePage() {
           className="dashboard-bottom-grid grid flex-1 auto-rows-fr grid-cols-12 gap-2"
         >
           <div className="col-span-12 h-full min-h-0 lg:col-span-5">
-            <PanelCard title="お知らせ" compact>
-              <NoticesPanel />
+            <PanelCard title="未読のお知らせ" compact>
+              <NoticesPanel notices={data.notices.rows} unreadCount={data.notices.unreadCount} />
             </PanelCard>
           </div>
           <div className="col-span-12 h-full min-h-0 lg:col-span-7">
@@ -264,32 +233,23 @@ function PanelCard({
   title,
   href,
   hrefLabel,
-  accent,
   compact,
   children,
 }: {
   title: string;
   href?: string;
   hrefLabel?: string;
-  accent?: "pink";
   compact?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <section
-      className={`dashboard-panel ${compact ? "dashboard-panel-compact min-h-[64px]" : "min-h-0"} flex h-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
-        accent === "pink" ? "border-rose-100 bg-rose-50/50" : ""
-      }`}
+      className={`dashboard-panel ${compact ? "dashboard-panel-compact min-h-[64px]" : "min-h-0"} flex h-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]`}
     >
       <header className="dashboard-panel-header flex min-h-[28px] items-center justify-between border-b border-slate-200 px-3">
-        <h2 className="text-[12px] font-black tracking-normal text-slate-950">
-          {title}
-        </h2>
+        <h2 className="text-[12px] font-black tracking-normal text-slate-950">{title}</h2>
         {href && (
-          <Link
-            href={href}
-            className="flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:text-blue-800"
-          >
+          <Link href={href} className="flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:text-blue-800">
             {hrefLabel ?? "すべて見る"}
             <span aria-hidden>›</span>
           </Link>

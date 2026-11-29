@@ -34,7 +34,6 @@ type NavItem = {
   icon: LucideIcon;
   match: (pathname: string) => boolean;
   show?: (role: string) => boolean;
-  badge?: string;
 };
 
 const allRoles = () => true;
@@ -129,7 +128,6 @@ const NAV_ITEMS: NavItem[] = [
     icon: Bell,
     match: (p) => p.startsWith("/pc/notifications"),
     show: allRoles,
-    badge: "12",
   },
   {
     href: "/pc/masters",
@@ -189,6 +187,8 @@ const DEV_ITEMS: NavItem[] = [
 ];
 
 type SidebarProps = {
+  /** 未読の通知の件数(実データ。0 のときは数字を出さない) */
+  unreadNotifications?: number;
   role: string;
   displayName: string;
   roleLabel: string;
@@ -203,6 +203,7 @@ export function Sidebar({
   roleLabel,
   tenantName,
   tagline = "業務管理システム",
+  unreadNotifications = 0,
 }: SidebarProps) {
   const pathname = usePathname();
   // 開発者メニュー(SP リンク群)の表示条件:
@@ -238,7 +239,12 @@ export function Sidebar({
       <nav role="navigation" className="sidebar-scroll pc-sidebar-nav flex-1 overflow-y-auto py-2">
         <ul className="pc-sidebar-list space-y-0.5 px-2.5">
           {visibleNav.map((item) => (
-            <NavLink key={item.href} item={item} active={item.match(pathname)} />
+            <NavLink
+              key={item.href}
+              item={item}
+              active={item.match(pathname)}
+              badge={item.href === "/pc/notifications" ? unreadNotifications : 0}
+            />
           ))}
         </ul>
 
@@ -275,10 +281,13 @@ function NavLink({
   item,
   active,
   variant,
+  badge = 0,
 }: {
   item: NavItem;
   active: boolean;
   variant?: "dev";
+  /** 件数の札(0 なら出さない) */
+  badge?: number;
 }) {
   const Icon = item.icon;
   const isDev = variant === "dev";
@@ -302,9 +311,10 @@ function NavLink({
           aria-hidden
         />
         <span className="min-w-0 flex-1 truncate">{item.label}</span>
-        {item.badge && (
+        {badge > 0 && (
           <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
-            {item.badge}
+            {badge > 99 ? "99+" : badge}
+            <span className="sr-only">件の未読</span>
           </span>
         )}
       </Link>

@@ -1,96 +1,125 @@
-const MOCK: Array<{
-  month: string;
-  revenue: number;
-  cost: number;
-  profit: number;
-}> = [
-  { month: "4月", revenue: 70, cost: 48, profit: 42 },
-  { month: "5月", revenue: 98, cost: 61, profit: 67 },
-  { month: "6月", revenue: 84, cost: 64, profit: 82 },
-  { month: "7月", revenue: 102, cost: 78, profit: 91 },
-  { month: "8月", revenue: 94, cost: 50, profit: 55 },
-  { month: "9月", revenue: 104, cost: 60, profit: 78 },
-  { month: "10月", revenue: 128, cost: 76, profit: 70 },
-  { month: "11月", revenue: 88, cost: 58, profit: 34 },
-  { month: "12月", revenue: 101, cost: 72, profit: 52 },
-  { month: "1月", revenue: 112, cost: 66, profit: 67 },
-  { month: "2月", revenue: 130, cost: 82, profit: 72 },
-  { month: "3月", revenue: 132, cost: 80, profit: 76 },
-];
+import type { MonthlyFinance } from "@/features/dashboard/metrics";
+import { EmptyNote } from "./EmptyNote";
 
-export function RevenueCostProfitChart() {
-  const data = MOCK;
-  const max = 160;
+/**
+ * 月ごとの売上・原価・利益(直近の数か月。実データ)。
+ * 売上 = 発行した請求書(税抜)、原価 = 人件費(日報の時間 × 時給)+ 外注・仕入 + 経費。会計上の確定値ではなく概算。
+ * 図が読めない人のために、同じ数字を表でも出す(sr-only)。
+ */
+export function RevenueCostProfitChart({ data, hasData }: { data: MonthlyFinance[]; hasData: boolean }) {
+  if (!hasData) {
+    return (
+      <EmptyNote>
+        まだ請求・原価のデータがありません。請求書を発行するか、日報・経費が登録されると表示されます
+      </EmptyNote>
+    );
+  }
+
   const W = 430;
-  const H = 155;
-  const PAD = { l: 62, r: 10, t: 12, b: 26 };
+  const H = 150;
+  const PAD = { l: 58, r: 10, t: 10, b: 24 };
   const innerW = W - PAD.l - PAD.r;
   const innerH = H - PAD.t - PAD.b;
-  const barGroupW = innerW / data.length;
-  const barW = 8;
-
-  const linePoints = data.map((d, i) => {
-    const x = PAD.l + barGroupW * i + barGroupW / 2;
-    const y = PAD.t + innerH - (d.profit / max) * innerH;
-    return `${x},${y}`;
-  });
+  const top = Math.max(1, ...data.map((d) => Math.max(d.revenueYen, d.costYen, d.profitYen)));
+  const bottom = Math.min(0, ...data.map((d) => d.profitYen));
+  const span = top - bottom;
+  const y = (yen: number) => PAD.t + innerH - ((yen - bottom) / span) * innerH;
+  const groupW = innerW / data.length;
+  const barW = Math.min(12, groupW / 4);
+  const man = (yen: number) => Math.round(yen / 10_000).toLocaleString("ja-JP");
+  const ticks = [bottom, bottom + span / 2, top];
 
   return (
-    <div className="dashboard-revenue-chart w-full">
-      <div className="dashboard-revenue-legend mb-1 flex items-center justify-center gap-4 text-[11px] font-medium text-slate-700">
+    <div className="w-full">
+      <div className="mb-1 flex items-center justify-center gap-4 text-[11px] font-medium text-slate-700">
         <span className="flex items-center gap-1.5">
           <span className="h-2.5 w-4 rounded-sm bg-blue-600" aria-hidden />
-          売上（千円）
+          売上
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-2.5 w-4 rounded-sm bg-orange-500" aria-hidden />
-          原価（千円）
+          原価
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-1 w-4 rounded-sm bg-emerald-600" aria-hidden />
-          利益（千円）
+          <span className="h-1 w-4 rounded-sm bg-emerald-700" aria-hidden />
+          利益
         </span>
+        <span className="text-slate-500">単位: 万円(概算)</span>
       </div>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="dashboard-revenue-chart-svg h-auto w-full"
-        role="img"
-        aria-label="月次の売上・原価・利益グラフ"
-      >
-        {[0, 40, 80, 120, 160].map((v) => {
-          const y = PAD.t + innerH - (v / max) * innerH;
-          return (
-            <g key={v}>
-              <line x1={PAD.l} y1={y} x2={W - PAD.r} y2={y} stroke="#e2e8f0" strokeWidth="1" />
-              <text x={PAD.l - 8} y={y + 4} fontSize="14" fill="#64748b" textAnchor="end">
-                {v.toLocaleString("ja-JP")},000
-              </text>
-            </g>
-          );
-        })}
-
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="月ごとの売上・原価・利益のグラフ">
+        {ticks.map((v, i) => (
+          <g key={i}>
+            <line x1={PAD.l} y1={y(v)} x2={W - PAD.r} y2={y(v)} stroke="#e2e8f0" strokeWidth="1" />
+            <text x={PAD.l - 6} y={y(v) + 4} fontSize="12" fill="#475569" textAnchor="end">
+              {man(v)}
+            </text>
+          </g>
+        ))}
         {data.map((d, i) => {
-          const xBase = PAD.l + barGroupW * i + barGroupW / 2 - barW - 1;
-          const revH = (d.revenue / max) * innerH;
-          const costH = (d.cost / max) * innerH;
+          const cx = PAD.l + groupW * i + groupW / 2;
           return (
             <g key={d.month}>
-              <rect x={xBase} y={PAD.t + innerH - revH} width={barW} height={revH} fill="#2563eb" rx="1.5" />
-              <rect x={xBase + barW + 3} y={PAD.t + innerH - costH} width={barW} height={costH} fill="#f97316" rx="1.5" />
-              <text x={PAD.l + barGroupW * i + barGroupW / 2} y={H - 8} fontSize="14" fill="#64748b" textAnchor="middle">
-                {d.month}
+              <rect
+                x={cx - barW - 1}
+                y={y(d.revenueYen)}
+                width={barW}
+                height={Math.max(0, y(0) - y(d.revenueYen))}
+                fill="#2563eb"
+                rx="1.5"
+              />
+              <rect
+                x={cx + 1}
+                y={y(d.costYen)}
+                width={barW}
+                height={Math.max(0, y(0) - y(d.costYen))}
+                fill="#f97316"
+                rx="1.5"
+              />
+              <text x={cx} y={H - 6} fontSize="12" fill="#475569" textAnchor="middle">
+                {d.label}
               </text>
             </g>
           );
         })}
-
-        <polyline points={linePoints.join(" ")} fill="none" stroke="#16a34a" strokeWidth="2" />
-        {data.map((d, i) => {
-          const x = PAD.l + barGroupW * i + barGroupW / 2;
-          const y = PAD.t + innerH - (d.profit / max) * innerH;
-          return <circle key={i} cx={x} cy={y} r="3" fill="#16a34a" stroke="#fff" strokeWidth="1" />;
-        })}
+        <polyline
+          points={data.map((d, i) => `${PAD.l + groupW * i + groupW / 2},${y(d.profitYen)}`).join(" ")}
+          fill="none"
+          stroke="#047857"
+          strokeWidth="2"
+        />
+        {data.map((d, i) => (
+          <circle
+            key={d.month}
+            cx={PAD.l + groupW * i + groupW / 2}
+            cy={y(d.profitYen)}
+            r="3"
+            fill="#047857"
+            stroke="#fff"
+            strokeWidth="1"
+          />
+        ))}
       </svg>
+      <table className="sr-only">
+        <caption>月ごとの売上・原価・利益(円、概算)</caption>
+        <thead>
+          <tr>
+            <th scope="col">月</th>
+            <th scope="col">売上</th>
+            <th scope="col">原価</th>
+            <th scope="col">利益</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((d) => (
+            <tr key={d.month}>
+              <th scope="row">{d.label}</th>
+              <td>{d.revenueYen.toLocaleString("ja-JP")}</td>
+              <td>{d.costYen.toLocaleString("ja-JP")}</td>
+              <td>{d.profitYen.toLocaleString("ja-JP")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

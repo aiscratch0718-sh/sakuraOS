@@ -1,87 +1,43 @@
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { CircleAlert, CircleCheck } from "lucide-react";
+import type { DashboardTask } from "@/features/dashboard/queries";
+import { EmptyNote } from "./EmptyNote";
 
-type TaskState = "urgent" | "warn" | "active" | "done";
-
-type TaskRow = {
-  tag: "必須" | "確認" | "対応" | "情報";
-  label: string;
-  count: number;
-  note?: string;
-  state: TaskState;
-  href: string;
+const TAG_STYLE: Record<DashboardTask["tag"], string> = {
+  必須: "border-red-300 text-red-700",
+  確認: "border-orange-300 text-orange-700",
+  対応: "border-blue-300 text-blue-700",
 };
 
-const TAG_STYLE: Record<TaskRow["tag"], string> = {
-  必須: "border-red-300 text-red-600",
-  確認: "border-orange-300 text-orange-600",
-  対応: "border-blue-300 text-blue-600",
-  情報: "border-slate-300 text-slate-600",
-};
-
-const ICON_STYLE: Record<TaskState, string> = {
-  urgent: "text-red-500",
-  warn: "text-orange-500",
-  active: "text-blue-500",
-  done: "text-slate-400",
-};
-
-export function TodayTasksList({ tasks }: { tasks?: TaskRow[] }) {
-  const rows: TaskRow[] = tasks ?? [
-    {
-      tag: "必須",
-      label: "REPORT3を入力する",
-      count: 9,
-      note: "未入力",
-      state: "urgent",
-      href: "/sp/report3",
-    },
-    {
-      tag: "確認",
-      label: "承認待ちを確認する",
-      count: 18,
-      state: "warn",
-      href: "/pc/approvals",
-    },
-    {
-      tag: "対応",
-      label: "未請求の見積・請求を確認する",
-      count: 7,
-      state: "active",
-      href: "/pc/invoices",
-    },
-    {
-      tag: "情報",
-      label: "クエストを進めてXPを獲得しよう",
-      count: 2,
-      note: "進行中",
-      state: "done",
-      href: "/pc/quests-badges",
-    },
-  ];
-
+/** 今日のやること。実際に対応が要るものだけを並べる(0 件のものは出さない) */
+export function TodayTasksList({ tasks }: { tasks: DashboardTask[] }) {
+  if (tasks.length === 0) {
+    return (
+      <EmptyNote>
+        <CircleCheck className="mr-1 inline h-4 w-4 text-emerald-600" aria-hidden />
+        今日、対応が必要なものはありません
+      </EmptyNote>
+    );
+  }
   return (
     <ul className="divide-y divide-slate-100">
-      {rows.map((t) => (
-        <li key={t.label}>
+      {tasks.map((t) => (
+        <li key={t.key}>
           <Link
             href={t.href}
-            className="flex min-h-[32px] items-center gap-1.5 rounded-md px-1 transition-colors hover:bg-slate-50"
+            className="flex min-h-[32px] items-center gap-1.5 rounded-md px-1 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
-            <CheckCircle2
-              className={`h-[14px] w-[14px] flex-shrink-0 ${ICON_STYLE[t.state]}`}
+            <CircleAlert
+              className={`h-[14px] w-[14px] flex-shrink-0 ${t.tag === "必須" ? "text-red-500" : "text-slate-400"}`}
               aria-hidden
             />
-            <span
-              className={`flex-shrink-0 rounded border px-1.5 py-0 text-[10px] font-bold ${TAG_STYLE[t.tag]}`}
-            >
+            <span className={`flex-shrink-0 rounded border px-1.5 py-0 text-[10px] font-bold ${TAG_STYLE[t.tag]}`}>
               {t.tag}
             </span>
-            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-slate-800">
-              {t.label}
-            </span>
-            <span className="whitespace-nowrap text-[10px] text-slate-500">
-              {t.note} {t.count}件
+            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-slate-800">{t.label}</span>
+            <span className="whitespace-nowrap text-[11px] font-bold tabular-nums text-slate-700">
+              {t.count}
+              {t.unit}
             </span>
           </Link>
         </li>

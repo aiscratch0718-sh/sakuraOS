@@ -14,7 +14,22 @@
  * 将来的には Claude API で本格的な分析にアップグレード可能。
  */
 import type { SakuraShishimaruMood } from "@/components/feature/SakuraShishimaru";
-import type { DashboardKpis } from "./queries";
+
+/**
+ * 助言の入力に使う数字。以前は ./queries の DashboardKpis を使っていたが、
+ * ダッシュボードの読み込みを実データ用に作り直した(2026-11-29)ため、ここで定義する。
+ * ※ このファイルは現在どの画面からも呼ばれていない(ししまるの助言は未接続)。
+ */
+export type DashboardKpis = {
+  todayReports: number;
+  attendanceCount: number;
+  activeMemberTotal: number;
+  weekReports: number;
+  needApprovalCount: number;
+  safetyComboDays: number;
+  monthHours: number;
+  monthLaborYen: number;
+};
 
 export type SakuraShishimaruAdvice = {
   mood: SakuraShishimaruMood;

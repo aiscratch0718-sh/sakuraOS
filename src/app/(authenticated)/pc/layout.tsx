@@ -1,5 +1,6 @@
 import { requireSession } from "@/server/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { countUnreadNotifications } from "@/features/dashboard/queries";
 import { Sidebar } from "./_components/Sidebar";
 
 function roleLabel(role: string): string {
@@ -27,11 +28,11 @@ export default async function PcLayout({
   const session = await requireSession();
 
   const sb = await createClient();
-  const { data: tenant } = await sb
-    .from("tenants")
-    .select("name, logo_url")
-    .eq("id", session.tenantId)
-    .maybeSingle();
+  // テナント情報と未読の通知の件数を並列で読む(サイドバーの数字は実データ)
+  const [{ data: tenant }, unreadNotifications] = await Promise.all([
+    sb.from("tenants").select("name, logo_url").eq("id", session.tenantId).maybeSingle(),
+    countUnreadNotifications(session),
+  ]);
 
   return (
     <div className="pc-dashboard-viewport min-h-screen bg-slate-50">
@@ -43,6 +44,7 @@ export default async function PcLayout({
           tenantName={tenant?.name ?? "REPORT3"}
           tagline="業務管理システム"
           logoUrl={tenant?.logo_url ?? null}
+          unreadNotifications={unreadNotifications}
         />
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
       </div>
