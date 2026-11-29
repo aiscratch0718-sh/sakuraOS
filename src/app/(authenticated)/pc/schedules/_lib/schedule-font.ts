@@ -1,13 +1,8 @@
-import { Murecho } from "next/font/google";
+import styles from "./schedule-font.module.css";
 
 /**
- * スケジュール画面(配置盤・週間表・人別の表・ダイアログ)で共通の書体。
- * DESIGN.md §11。next/font は 1 か所で読み込み、各部品はここから使う。
+ * スケジュール管理(カレンダー・ホワイトボード・手配表・人員割当・ダイアログ)で共通の書体。
+ * 端末の標準書体を使う(定義と理由は schedule-font.module.css)。外部からの書体の取得はしない。
+ * 使い方: className に scheduleFont.className を付ける。
  */
-export const scheduleFont = Murecho({
-  subsets: ["latin"],
-  weight: ["400", "500", "700", "900"],
-  display: "swap",
-  preload: false,
-  fallback: ["Hiragino Sans", "Yu Gothic UI", "sans-serif"],
-});
+export const scheduleFont: { className: string } = { className: styles.font ?? "" };

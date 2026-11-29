@@ -4,6 +4,30 @@
 
 ---
 
+## S44 — スケジュール管理の書体を端末の標準書体に / 2026-11-29
+
+### コンテキスト
+`npm run build` が、書体 Murecho を Google から取得するところで 2 回失敗した(S40・S43。どちらも再実行で成功)。
+本番(Vercel)のビルドでも同じ取得が走るため放置できない。クラフトバンクは専用の日本語書体を読み込んでいない(S39 で確認)。
+畠中様「標準書体にする」。
+
+### このセッションで完了
+- `_lib/schedule-font.ts`: `next/font/google` の Murecho をやめ、端末の標準書体を指定するクラスに変更
+- `_lib/schedule-font.module.css`(新規): `"Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif`
+- 使う側(SchedulesClient / PlacementBoard / HowToDialog)は `scheduleFont.className` のままで変更なし
+
+### 影響
+- スケジュール管理のビルドで、外部からの書体の取得がなくなった
+- 見た目は端末によって少し変わる(Windows = Yu Gothic UI、Mac / iPhone = ヒラギノ、Android = 端末の標準)
+- 太さ 900 の指定(画面タイトル・人数の数字)は、標準書体では「太字」までになる
+- アプリ全体の書体(M PLUS Rounded 1c、`src/app/layout.tsx`)は今回触っていない。こちらも `next/font/google` なので、同じ失敗が起きる可能性は残る
+
+### 検証結果
+- `npx tsc --noEmit` エラーなし / `npm run build` 成功
+- ブラウザで人員割当を表示し、指定した書体が効いていることを確認(getComputedStyle)
+
+---
+
 ## S43 — 競合を作れないようにする(時間帯が重なる配置の禁止)/ 2026-11-28
 
 ### 決定(畠中様 2026-11-28)

@@ -1,0 +1,9 @@
+/*
+ * スケジュール管理の書体 = 端末の標準書体(2026-11-29 畠中様決定)。
+ * クラフトバンクと同じく、専用の日本語書体は読み込まない。
+ * 以前は Google の Murecho を next/font で読み込んでいたが、ビルド時の取得が 2 回失敗したため廃止した。
+ * Windows は Segoe UI + Yu Gothic UI、Mac / iPhone は Hiragino Sans、Android は端末の標準(Noto Sans CJK)になる。
+ */
+.font {
+  font-family: "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+}
