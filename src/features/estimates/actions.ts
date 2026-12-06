@@ -162,3 +162,63 @@ export async function saveEstimate(input: unknown): Promise<SaveEstimateResult> 
   if (!result.success) return { ok: true, estimateId: v.id, estimateNo: null, totalYen: totals.totalYen, created: false };
   return { ok: true, estimateId: v.id, estimateNo: result.data.estimate_no, totalYen: result.data.total_yen, created: result.data.created };
 }
+
+// =========================================================================
+// 見積書の印鑑・印字の設定
+// =========================================================================
+
+const PrintSettingsSchema = z.object({
+  estimateId: z.string().uuid(),
+  stamps: z.record(z.string().max(40), z.boolean()).refine((v) => Object.keys(v).length <= 30, "印鑑の指定が多すぎます。"),
+  printCompanyStamp: z.boolean(),
+  printStaffInfo: z.boolean(),
+  printCompanyContact: z.boolean(),
+});
+
+export type SavePrintSettingsResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * 見積書に押す印鑑と、印字する項目を保存する(何度実行しても同じ結果)。
+ * 印鑑は、登録されている印鑑(approval_stamps)の中から選んだものだけを残す。
+ */
+export async function saveEstimatePrintSettings(input: unknown): Promise<SavePrintSettingsResult> {
+  const session = await requireSession();
+  if (!canUseEstimates(session.role)) return { ok: false, error: "見積書の設定を変える権限がありません。" };
+  const parsed = PrintSettingsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "設定の内容が正しくありません。" };
+  const v = parsed.data;
+
+  const supabase = await createClient();
+  const { data: masters, error: masterError } = await supabase.from("approval_stamps").select("stamp_key").eq("is_active", true);
+  if (masterError) return { ok: false, error: "印鑑の一覧を読み込めませんでした。" };
+  const known = new Set((masters ?? []).map((m) => m.stamp_key as string));
+  const stamps = Object.fromEntries(Object.entries(v.stamps).filter(([k, on]) => on && known.has(k)));
+
+  const { data, error } = await supabase
+    .from("estimates")
+    .update({
+      stamps,
+      print_company_stamp: v.printCompanyStamp,
+      print_staff_info: v.printStaffInfo,
+      print_company_contact: v.printCompanyContact,
+    })
+    .eq("id", v.estimateId)
+    .eq("tenant_id", session.tenantId)
+    .select("id");
+  if (error || !data || data.length === 0) {
+    console.error(JSON.stringify({ event: "estimate.print_settings_failed", tenant_id: session.tenantId, estimate_id: v.estimateId, message: error?.message ?? "0 rows" }));
+    return { ok: false, error: "見積書の設定を保存できませんでした。" };
+  }
+  const { error: auditError } = await supabase.from("audit_log").insert({
+    tenant_id: session.tenantId,
+    actor_id: session.userId,
+    action: "estimate.print_settings_updated",
+    target_type: "estimate",
+    target_id: v.estimateId,
+    diff: { stamps: Object.keys(stamps), print_company_stamp: v.printCompanyStamp, print_staff_info: v.printStaffInfo, print_company_contact: v.printCompanyContact },
+  });
+  if (auditError) console.error(JSON.stringify({ event: "estimate.audit_failed", tenant_id: session.tenantId, message: auditError.message }));
+
+  revalidatePath(`/pc/estimates/${v.estimateId}/document`);
+  return { ok: true };
+}

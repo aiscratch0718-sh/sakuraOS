@@ -5,25 +5,13 @@ import {
   generateInvoicePdf,
   type StampDef,
   type DocItem,
-  type CompanyInfo,
 } from "@/features/billing/pdf/generator";
+import { loadCompanyProfile, toCompanyInfo } from "@/features/company-profile/queries";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const DEFAULT_COMPANY: CompanyInfo = {
-  name: "さくら株式会社",
-  registrationNumber: "T0000000000000",
-  postalCode: "000-0000",
-  address: "東京都〇〇区〇〇 1-2-3",
-  tel: "00-0000-0000",
-  fax: "00-0000-0001",
-  bankName: "〇〇銀行",
-  bankBranch: "〇〇支店",
-  bankAccountType: "普通",
-  bankAccountNumber: "1234567",
-  bankAccountHolder: "サクラ(カ",
-};
+// 発行元は自社情報(設定 → 自社情報。migration 0019)から読む。未設定のときは会社名だけを印字する
 
 export async function GET(
   _req: Request,
@@ -37,6 +25,7 @@ export async function GET(
     { data: inv },
     { data: items },
     { data: stamps },
+    companyData,
   ] = await Promise.all([
     supabase
       .from("invoices")
@@ -62,6 +51,7 @@ export async function GET(
       )
       .eq("is_active", true)
       .order("sort_order", { ascending: true }),
+    loadCompanyProfile(session.tenantId),
   ]);
 
   if (!inv) {
@@ -113,7 +103,7 @@ export async function GET(
         phone: customer?.phone ?? undefined,
         contactPerson: customer?.contact_person ?? undefined,
       },
-      company: DEFAULT_COMPANY,
+      company: toCompanyInfo(companyData.profile),
       items: docItems,
       subtotalYen: Math.round(Number(inv.subtotal_cents) / 100),
       taxRate: Number(inv.tax_rate),

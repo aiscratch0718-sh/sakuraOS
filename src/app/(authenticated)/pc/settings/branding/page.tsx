@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { requireSession } from "@/server/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { BrandingForm } from "./BrandingForm";
+import { SettingsTabs } from "../SettingsTabs";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +21,7 @@ export default async function BrandingSettingsPage() {
 
   return (
     <div className="px-6 py-6 max-w-3xl mx-auto">
-      <Link href="/pc/home" className="inline-block text-[12px] text-blue underline mb-3">
-        ← ダッシュボードへ戻る
-      </Link>
+      <SettingsTabs current="/pc/settings/branding" />
       <h1 className="text-xl font-extrabold text-navy mb-1">外観設定(ブランディング)</h1>
       <p className="text-[12px] text-ink-2 mb-5">
         会社ロゴと画面の配色をカスタマイズします。設定はテナント全体(全社員)に反映されます。

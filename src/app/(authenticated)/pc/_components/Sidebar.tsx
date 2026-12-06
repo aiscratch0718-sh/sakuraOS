@@ -155,7 +155,7 @@ const NAV_ITEMS: NavItem[] = [
     show: officePlus,
   },
   {
-    href: "/pc/settings/branding",
+    href: "/pc/settings/company",
     label: "設定",
     icon: SlidersHorizontal,
     match: (p) => p.startsWith("/pc/settings"),

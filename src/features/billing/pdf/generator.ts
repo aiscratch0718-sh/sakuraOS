@@ -15,6 +15,8 @@ export type StampDef = {
 
 export type DocItem = {
   name: string;
+  /** 規格(品名の後ろに続けて印字)。0018 より前の明細には無い */
+  spec?: string;
   description: string | null;
   quantity: number;
   unit: string | null;
@@ -68,6 +70,10 @@ export type CommonInput = {
 
 export type QuoteInput = CommonInput & {
   expiryDate?: string;
+  /** 工事場所 */
+  siteAddress?: string;
+  /** 工期(表示用の文字列。例「2026年12月13日 〜 2026年12月24日」) */
+  workPeriod?: string;
   deliveryDate?: string;
   deliveryLocation?: string;
   paymentTerms?: string;
@@ -265,6 +271,8 @@ async function generatePdfDocument(
 
   if (kind === "quote") {
     const q = input as QuoteInput;
+    if (q.siteAddress) conditions.push({ label: "工事場所", value: q.siteAddress });
+    if (q.workPeriod) conditions.push({ label: "工期", value: q.workPeriod });
     if (q.deliveryDate) conditions.push({ label: "納入期日", value: formatJpDate(q.deliveryDate) });
     if (q.paymentTerms) conditions.push({ label: "取引方法", value: q.paymentTerms });
     if (q.expiryDate) conditions.push({ label: "有効期限", value: formatJpDate(q.expiryDate) });
@@ -428,7 +436,7 @@ async function generatePdfDocument(
   doc.fontSize(9);
   for (const item of input.items) {
     const desc = item.description ? `\n${item.description}` : "";
-    const itemText = item.name + desc;
+    const itemText = (item.spec ? `${item.name} ${item.spec}` : item.name) + desc;
     const rowH = Math.max(
       20,
       doc.heightOfString(itemText, { width: cols[0]!.width - 4 }) + 6,
