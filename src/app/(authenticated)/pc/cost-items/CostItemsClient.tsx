@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CircleAlert, CircleCheck, FileSpreadsheet, Search, Upload } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, FileSpreadsheet, FlaskConical, Search, Upload } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { importCostItems } from "@/features/cost-items/actions";
 import {
@@ -19,6 +19,13 @@ import {
   type CostRow,
 } from "@/features/cost-items/csv";
 import type { CostImportLog, CostItem } from "@/features/cost-items/queries";
+import {
+  SAMPLE_COLUMNS,
+  SAMPLE_CSV_DOWNLOAD_NAME,
+  SAMPLE_CSV_PATH,
+  SAMPLE_CSV_ROW_COUNT,
+  SAMPLE_PREVIEW_ROWS,
+} from "@/features/cost-items/sample";
 
 /** 取り込み前の確認の内容 */
 type Preview = {
@@ -83,9 +90,34 @@ export function CostItemsClient({
       setError(`ファイルが大きすぎます(${Math.round(MAX_CSV_BYTES / 1024 / 1024)}MB まで)。分けて取り込んでください。`);
       return;
     }
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await file.arrayBuffer();
+    } catch {
+      setError("ファイルを読み込めませんでした。CSV ファイルか確認してください。");
+      return;
+    }
+    showPreview(file.name, bytes);
+  }
+
+  /** 見本の CSV を、実際のファイルと同じ手順で読み込んで「取り込み内容の確認」まで進める(まだ保存はしない) */
+  async function trySample() {
+    setError(null);
+    setNotice(null);
+    setPreview(null);
+    try {
+      const res = await fetch(SAMPLE_CSV_PATH, { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      showPreview(SAMPLE_CSV_DOWNLOAD_NAME, await res.arrayBuffer());
+    } catch {
+      setError("見本の CSV を読み込めませんでした。時間をおいてもう一度お試しください。");
+    }
+  }
+
+  function showPreview(fileName: string, bytes: ArrayBuffer) {
     let decoded: ReturnType<typeof decodeCsvBytes>;
     try {
-      decoded = decodeCsvBytes(await file.arrayBuffer());
+      decoded = decodeCsvBytes(bytes);
     } catch {
       setError("ファイルを読み込めませんでした。CSV ファイルか確認してください。");
       return;
@@ -96,7 +128,7 @@ export function CostItemsClient({
       return;
     }
     setPreview({
-      fileName: file.name,
+      fileName,
       encoding: decoded.encoding,
       header: parsed.header,
       mapping: parsed.mapping,
@@ -212,6 +244,8 @@ export function CostItemsClient({
               品番が同じ材料は上書き、無い材料は追加します。CSV に載っていない材料は消しません。
             </p>
           </div>
+
+          <SampleCsv onTry={() => void trySample()} disabled={tableMissing || saving} />
 
           {preview && (
             <div className="mt-4" aria-live="polite">
@@ -419,6 +453,78 @@ export function CostItemsClient({
         </section>
       </main>
     </div>
+  );
+}
+
+/** 「どんな CSV を取り込むのか」の見本(列の意味・見本の行・ダウンロード・見本で試す) */
+function SampleCsv({ onTry, disabled }: { onTry: () => void; disabled: boolean }) {
+  return (
+    <section aria-labelledby="sample-title" className="mt-4 rounded-lg border border-slate-200">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+        <h3 id="sample-title" className="text-[13px] font-black text-slate-950">
+          取り込む CSV の形(見本)
+        </h3>
+        <span className="text-[11px] text-slate-600">
+          仕入先の原価表を、1 行目に見出し・2 行目から 1 材料 1 行で並べたファイルです。Excel なら「CSV」形式で保存したもの。
+        </span>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onTry}
+            disabled={disabled}
+            className="inline-flex items-center gap-1.5 rounded-md border border-blue-700 bg-white px-3 py-1.5 text-[12px] font-bold text-blue-800 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <FlaskConical className="h-4 w-4" aria-hidden />
+            見本の CSV で試す
+          </button>
+          <a
+            href={SAMPLE_CSV_PATH}
+            download={SAMPLE_CSV_DOWNLOAD_NAME}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            見本の CSV をダウンロード
+          </a>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-[12px]">
+          <caption className="sr-only">原価表 CSV の見本(列の名前と、中身の例)</caption>
+          <thead>
+            <tr className="bg-white">
+              {SAMPLE_COLUMNS.map((c) => (
+                <th
+                  key={c.field}
+                  scope="col"
+                  className={`whitespace-nowrap border-b border-slate-200 px-2 pb-1 pt-2 align-bottom ${c.field === "cost" ? "text-right" : "text-left"}`}
+                >
+                  <span className="block font-mono text-[12px] font-bold text-slate-950">{COST_FIELD_LABEL[c.field]}</span>
+                  <span className={`block text-[10px] font-bold ${c.required ? "text-rose-700" : "text-slate-500"}`}>
+                    {c.note || " "}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 font-mono text-[11px] text-slate-800">
+            {SAMPLE_PREVIEW_ROWS.map((row) => (
+              <tr key={row[0]}>
+                {row.map((v, i) => (
+                  <td key={i} className={`whitespace-nowrap px-2 py-1 ${SAMPLE_COLUMNS[i]?.field === "cost" ? "text-right tabular-nums" : ""}`}>
+                    {v}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="border-t border-slate-200 px-3 py-2 text-[11px] text-slate-600">
+        見本は {SAMPLE_CSV_ROW_COUNT} 品目(配管材・継手・保温材・バルブ・設備機器・雑材)。仕入単価は「¥」「,」付きや全角数字でも読めます。
+        列の名前が少し違っても(例: 「商品名」「仕切価格」)自動で対応します。「見本の CSV で試す」は確認画面まで進むだけで、
+        「この内容で原価表を更新する」を押すまで保存はされません。
+      </p>
+    </section>
   );
 }
 
