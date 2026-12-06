@@ -12,24 +12,11 @@
  * 画面には、字幕(下)と、マウスの位置・クリックが見える印を出す(録画にはマウスが映らないため)。
  */
 import { mkdirSync, renameSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { BASE, BASE_DATE, OUT, PREP, ROOT, SHOW_PHONE_DONE, SIZE, addDays, field, md, phonePageHtml, signIn } from "./demo-lib.mjs";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const BASE = process.env.DEMO_BASE_URL ?? "http://localhost:3111";
 const WARM = process.argv.includes("--warm");
-const OUT = join(ROOT, "tools/demo/out");
-const SIZE = { width: 1280, height: 720 };
-const PHONE = { width: 390, height: 680 };
-/** 基準日(デモデータと同じ)。手配表の週・見積の工期に使う */
-const BASE_DATE = process.env.DEMO_BASE_DATE ?? "2026-12-07";
-const addDays = (iso, n) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-const md = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
 /** 字幕とマウスの印(ページを開くたびに入る) */
 const OVERLAY = () => {
@@ -43,8 +30,7 @@ const OVERLAY = () => {
       #__demo_cap small{display:block;font-weight:500;font-size:14px;opacity:.85;margin-top:2px}
       #__demo_cur{position:fixed;z-index:2147483647;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
         background:rgba(234,88,12,.35);border:2px solid rgba(234,88,12,.95);pointer-events:none;transition:transform .12s}
-      #__demo_cur.down{transform:scale(.7);background:rgba(234,88,12,.6)}
-      nextjs-portal{display:none!important}`;
+      #__demo_cur.down{transform:scale(.7);background:rgba(234,88,12,.6)}`;
     document.documentElement.appendChild(style);
     const cap = document.createElement("div");
     cap.id = "__demo_cap";
@@ -68,8 +54,6 @@ const OVERLAY = () => {
     if (sub) { const s = document.createElement("small"); s.textContent = sub; cap.append(s); }
     cap.style.opacity = "1";
   };
-  // 手配表の「使い方」案内は、初めて開いたときに自動で出る。動画では出さない(見た人は「? 使い方」から開ける)
-  try { localStorage.setItem("sakura-os:schedule-board-howto:v1", "1"); } catch {}
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", install);
   else install();
 };
@@ -104,28 +88,6 @@ async function goto(page, path) {
   await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
   await sleep(400);
 }
-
-/**
- * ログインは録画しない別のタブで行う(ログイン画面はテスト用のボタンとパスワードの表示があり、動画に映さないため)。
- * Cookie は同じ context で共有されるので、録画中のタブはそのあと開いた画面からログイン後になる。
- */
-async function signIn(page, label) {
-  const context = page.context();
-  await context.clearCookies();
-  const tab = await context.newPage();
-  try {
-    await tab.goto(`${BASE}/sign-in`, { waitUntil: "networkidle" });
-    await tab.getByRole("button", { name: new RegExp(label) }).first().click();
-    await tab.waitForURL(/\/(pc|sp)\//, { timeout: 60_000 });
-    await tab.waitForLoadState("networkidle");
-  } finally {
-    await tab.close();
-    await tab.video()?.delete().catch(() => {}); // ログイン用のタブの録画は要らない
-  }
-}
-
-/** ラベルの文字で入力欄を探す(ラベルに「(必須)」などが付いていても見つかるように) */
-const field = (page, text, tag = "input") => page.locator("label", { hasText: text }).first().locator(tag).first();
 
 // ====================== シーン ======================
 
@@ -237,11 +199,7 @@ async function scenePhone(page) {
   await page.route(`${BASE}/__demo-phone`, (route) =>
     route.fulfill({
       contentType: "text/html; charset=utf-8",
-      body: `<!doctype html><html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;gap:48px;background:#eef2f6;font-family:'Yu Gothic UI',sans-serif">
-        <div style="max-width:360px;color:#1f2937"><div style="font-size:15px;color:#64748b;margin-bottom:8px">現場の作業員のスマホ</div>
-        <div style="font-size:28px;font-weight:800;line-height:1.4">現場からは<br>スマホで日報を 1 回入れるだけ</div></div>
-        <div style="width:${PHONE.width}px;height:${PHONE.height}px;border:12px solid #111827;border-radius:36px;overflow:hidden;background:#fff;box-shadow:0 20px 40px rgba(0,0,0,.25)">
-        <iframe id="phone" src="${BASE}/sp/report3/new" style="width:100%;height:100%;border:0"></iframe></div></body></html>`,
+      body: phonePageHtml(`${BASE}/sp/report3/new`, { kicker: "現場の作業員のスマホ", heading: "現場からは<br>スマホで日報を 1 回入れるだけ" }),
     }),
   );
   await goto(page, "/__demo-phone");
@@ -263,17 +221,8 @@ async function scenePhone(page) {
   await sleep(800);
   await phone.getByRole("button", { name: "提出する" }).click();
   await page.waitForFunction(() => !document.querySelector("#phone")?.contentWindow?.location.pathname.includes("/report3/new"), null, { timeout: 30_000 });
-  // 提出後に開くスマホのホームは、まだ固定の見本の画面なので映さず、「提出しました」を出す
-  await page.evaluate(() => {
-    const frame = document.querySelector("#phone");
-    const done = document.createElement("div");
-    done.style.cssText = "height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#f8fafc;font-family:'Yu Gothic UI',sans-serif;color:#0f172a";
-    done.innerHTML = `<div style="width:64px;height:64px;border-radius:50%;background:#dcfce7;display:flex;align-items:center;justify-content:center">
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
-      <div style="font-size:20px;font-weight:800">日報を提出しました</div>
-      <div style="font-size:14px;color:#475569">多賀城工場 プロセス配管工事・9.5 時間</div>`;
-    frame.replaceWith(done);
-  });
+  // 提出後に開くスマホのホームは、まだ固定の見本の画面なので映さない
+  await page.evaluate(SHOW_PHONE_DONE, "多賀城工場 プロセス配管工事・9.5 時間");
   await say(page, "送った日報は、すぐ事務所に届きます", "8 時間を超えた日は、承認待ちとして事務所へ", 3000);
 }
 
@@ -297,6 +246,7 @@ const context = await browser.newContext({
   timezoneId: "Asia/Tokyo",
   ...(WARM ? {} : { recordVideo: { dir: OUT, size: SIZE } }),
 });
+await context.addInitScript(PREP);
 await context.addInitScript(OVERLAY);
 const page = await context.newPage();
 page.setDefaultTimeout(60_000);
