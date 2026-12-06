@@ -314,33 +314,36 @@ async function generatePdfDocument(
     condY += rowH;
   }
 
+  // 印鑑は発行元情報の右側に並べる(チェック済みのみ、印影サイズ 50x50)。
+  // 先に印鑑の位置を決め、発行元の文字は印鑑に重ならない幅で折り返す
+  // (2026-12-06: 住所が長いと印鑑の下に隠れていたのを修正)
+  const stampW = 50;
+  const stampGap = 6;
+  const stampsToPrint = input.selectedStamps.filter((s) =>
+    input.printCompanyStamp ? true : !s.isCompanyStamp,
+  );
+  let stampStartX = RIGHT - stampW * stampsToPrint.length - stampGap * (stampsToPrint.length - 1);
+  if (stampStartX < issuerBoxX + 80) stampStartX = issuerBoxX + 80;
+  const issuerTextW = stampsToPrint.length > 0 ? Math.max(80, stampStartX - issuerBoxX - 6) : issuerBoxW;
+
   // 発行元情報(右ボックス)
   let issuerY = conditionsBoxY;
   doc.fontSize(11).text(input.company.name, issuerBoxX, issuerY, {
-    width: issuerBoxW,
+    width: issuerTextW,
   });
-  issuerY += 16;
+  issuerY += doc.heightOfString(input.company.name, { width: issuerTextW }) + 3;
   doc.fontSize(8);
   if (input.printCompanyContact) {
-    if (input.company.registrationNumber) {
-      doc.text(`登録番号: ${input.company.registrationNumber}`, issuerBoxX, issuerY);
-      issuerY += 11;
-    }
-    if (input.company.postalCode) {
-      doc.text(`〒${input.company.postalCode}`, issuerBoxX, issuerY);
-      issuerY += 11;
-    }
-    if (input.company.address) {
-      doc.text(input.company.address, issuerBoxX, issuerY, { width: issuerBoxW });
-      issuerY += 22;
-    }
+    // 1 項目ずつ、印鑑に重ならない幅で折り返して書く
+    const line = (text: string) => {
+      doc.text(text, issuerBoxX, issuerY, { width: issuerTextW });
+      issuerY += doc.heightOfString(text, { width: issuerTextW }) + 1;
+    };
+    if (input.company.registrationNumber) line(`登録番号: ${input.company.registrationNumber}`);
+    if (input.company.postalCode) line(`〒${input.company.postalCode}`);
+    if (input.company.address) line(input.company.address);
     if (input.company.tel || input.company.fax) {
-      doc.text(
-        `TEL: ${input.company.tel ?? "-"}  FAX: ${input.company.fax ?? "-"}`,
-        issuerBoxX,
-        issuerY,
-      );
-      issuerY += 11;
+      line([input.company.tel && `TEL: ${input.company.tel}`, input.company.fax && `FAX: ${input.company.fax}`].filter(Boolean).join("  "));
     }
   }
   if (input.printStaffInfo && input.company.staffName) {
@@ -357,14 +360,8 @@ async function generatePdfDocument(
     }
   }
 
-  // 印鑑を発行元情報の右側に並べる(チェック済みのみ、印影サイズ 50x50)
-  const stampW = 50;
-  const stampGap = 6;
-  const stampsToPrint = input.selectedStamps.filter((s) =>
-    input.printCompanyStamp ? true : !s.isCompanyStamp,
-  );
-  let stampX = RIGHT - stampW * stampsToPrint.length - stampGap * (stampsToPrint.length - 1);
-  if (stampX < issuerBoxX + 80) stampX = issuerBoxX + 80;
+  // 印鑑を描く(位置は上で決めたもの)
+  let stampX = stampStartX;
   const stampY = conditionsBoxY;
   for (const stamp of stampsToPrint) {
     const buf = loadStampImage(stamp.imagePath);

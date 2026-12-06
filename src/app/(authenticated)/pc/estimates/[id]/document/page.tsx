@@ -121,7 +121,9 @@ function Paper({ doc, internal }: { doc: EstimateDocument; internal: boolean }) 
   const shownStamps = doc.stampOptions.filter((s) => doc.stamps[s.key] && (doc.printCompanyStamp || !s.isCompanyStamp));
   const profitYen = doc.costYen === null ? null : doc.subtotalYen - doc.costYen;
   const company = doc.company;
-  const th = "border border-[#9aa6b2] bg-[#eef2f6] px-2 py-1.5 text-left font-bold text-[#333]";
+  const th = "border border-[#9aa6b2] bg-[#eef2f6] px-2 py-1.5 text-left font-bold text-[#333] whitespace-nowrap";
+  // 数字・単位の列は折り返さない(社内用で列が増えても 1 文字ずつ折り返さないように)
+  const tdNum = "border border-[#9aa6b2] px-2 py-1.5 text-right tabular-nums whitespace-nowrap";
   const td = "border border-[#9aa6b2] px-2 py-1.5";
 
   return (
@@ -223,7 +225,7 @@ function Paper({ doc, internal }: { doc: EstimateDocument; internal: boolean }) 
           <caption className="sr-only">見積の明細</caption>
           <thead>
             <tr>
-              <th scope="col" className={th}>
+              <th scope="col" className={`${th} min-w-[9em]`}>
                 品名
               </th>
               <th scope="col" className={th}>
@@ -258,14 +260,14 @@ function Paper({ doc, internal }: { doc: EstimateDocument; internal: boolean }) 
               <tr key={i}>
                 <td className={td}>{l.name}</td>
                 <td className={td}>{l.spec}</td>
-                <td className={`${td} text-right tabular-nums`}>{l.kind === "discount" ? "" : l.quantity.toLocaleString("ja-JP")}</td>
-                <td className={td}>{l.unit}</td>
-                <td className={`${td} text-right tabular-nums`}>{l.kind === "discount" ? "" : n0(l.unitPriceYen)}</td>
-                <td className={`${td} text-right tabular-nums`}>{l.amountYen < 0 ? `-${n0(-l.amountYen)}` : n0(l.amountYen)}</td>
+                <td className={tdNum}>{l.kind === "discount" ? "" : l.quantity.toLocaleString("ja-JP")}</td>
+                <td className={`${td} whitespace-nowrap`}>{l.unit}</td>
+                <td className={tdNum}>{l.kind === "discount" ? "" : n0(l.unitPriceYen)}</td>
+                <td className={tdNum}>{l.amountYen < 0 ? `-${n0(-l.amountYen)}` : n0(l.amountYen)}</td>
                 {internal && (
                   <>
-                    <td className={`${td} text-right tabular-nums`}>{l.costYen === null ? "" : n0(l.costYen)}</td>
-                    <td className={`${td} text-right tabular-nums text-[#0b8a5c]`}>
+                    <td className={tdNum}>{l.costYen === null ? "" : n0(l.costYen)}</td>
+                    <td className={`${tdNum} text-[#0b8a5c]`}>
                       {l.costYen === null ? (l.amountYen < 0 ? `-${n0(-l.amountYen)}` : "") : n0(l.amountYen - l.costYen)}
                     </td>
                   </>
@@ -279,8 +281,8 @@ function Paper({ doc, internal }: { doc: EstimateDocument; internal: boolean }) 
               <td className={`${td} text-right font-black tabular-nums`}>{n0(doc.subtotalYen)}</td>
               {internal && (
                 <>
-                  <td className={`${td} text-right tabular-nums`}>{n0(doc.costYen ?? 0)}</td>
-                  <td className={`${td} text-right font-black tabular-nums text-[#0b8a5c]`}>
+                  <td className={tdNum}>{n0(doc.costYen ?? 0)}</td>
+                  <td className={`${tdNum} font-black text-[#0b8a5c]`}>
                     {profitYen === null ? "" : `${n0(profitYen)}(${doc.subtotalYen > 0 ? ((profitYen / doc.subtotalYen) * 100).toFixed(1) : "—"}%)`}
                   </td>
                 </>
