@@ -1,0 +1,326 @@
+[
+ {
+  "code": "VP-020",
+  "name": "硬質塩ビ管 VP",
+  "spec": "20A×4m",
+  "unit": "本",
+  "cost": 980,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "VP-025",
+  "name": "硬質塩ビ管 VP",
+  "spec": "25A×4m",
+  "unit": "本",
+  "cost": 1280,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "VP-040",
+  "name": "硬質塩ビ管 VP",
+  "spec": "40A×4m",
+  "unit": "本",
+  "cost": 2150,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "VP-050",
+  "name": "硬質塩ビ管 VP",
+  "spec": "50A×4m",
+  "unit": "本",
+  "cost": 2780,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "VP-075",
+  "name": "硬質塩ビ管 VP",
+  "spec": "75A×4m",
+  "unit": "本",
+  "cost": 4900,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "VP-100",
+  "name": "硬質塩ビ管 VP",
+  "spec": "100A×4m",
+  "unit": "本",
+  "cost": 7350,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "VU-100",
+  "name": "硬質塩ビ管 VU",
+  "spec": "100A×4m",
+  "unit": "本",
+  "cost": 4200,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "VU-150",
+  "name": "硬質塩ビ管 VU",
+  "spec": "150A×4m",
+  "unit": "本",
+  "cost": 8900,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "HI-020",
+  "name": "耐衝撃塩ビ管 HIVP",
+  "spec": "20A×4m",
+  "unit": "本",
+  "cost": 1350,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "HI-025",
+  "name": "耐衝撃塩ビ管 HIVP",
+  "spec": "25A×4m",
+  "unit": "本",
+  "cost": 1780,
+  "category": "配管材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "PEX-13",
+  "name": "架橋ポリエチレン管 被覆付",
+  "spec": "13A",
+  "unit": "m",
+  "cost": 260,
+  "category": "配管材",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "PEX-16",
+  "name": "架橋ポリエチレン管 被覆付",
+  "spec": "16A",
+  "unit": "m",
+  "cost": 340,
+  "category": "配管材",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "CU-15",
+  "name": "被覆銅管",
+  "spec": "15.88 20m巻",
+  "unit": "巻",
+  "cost": 21500,
+  "category": "配管材",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "SGP-20",
+  "name": "配管用炭素鋼鋼管 白",
+  "spec": "20A×5.5m",
+  "unit": "本",
+  "cost": 3600,
+  "category": "配管材",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "DV-L50",
+  "name": "DV継手 90°エルボ",
+  "spec": "50A",
+  "unit": "個",
+  "cost": 180,
+  "category": "継手",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "DV-L100",
+  "name": "DV継手 90°エルボ",
+  "spec": "100A",
+  "unit": "個",
+  "cost": 620,
+  "category": "継手",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "DV-Y100",
+  "name": "DV継手 90°大曲Y",
+  "spec": "100A",
+  "unit": "個",
+  "cost": 1450,
+  "category": "継手",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "TS-L20",
+  "name": "TS継手 エルボ",
+  "spec": "20A",
+  "unit": "個",
+  "cost": 75,
+  "category": "継手",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "TS-S20",
+  "name": "TS継手 ソケット",
+  "spec": "20A",
+  "unit": "個",
+  "cost": 60,
+  "category": "継手",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "HI-L20",
+  "name": "HI継手 エルボ",
+  "spec": "20A",
+  "unit": "個",
+  "cost": 110,
+  "category": "継手",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "CO-100",
+  "name": "掃除口",
+  "spec": "100A",
+  "unit": "個",
+  "cost": 1900,
+  "category": "継手",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "HO-20",
+  "name": "グラスウール保温筒",
+  "spec": "20A×1m",
+  "unit": "本",
+  "cost": 420,
+  "category": "保温材",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "HO-25",
+  "name": "グラスウール保温筒",
+  "spec": "25A×1m",
+  "unit": "本",
+  "cost": 480,
+  "category": "保温材",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "HT-50",
+  "name": "保温テープ",
+  "spec": "50mm×20m",
+  "unit": "巻",
+  "cost": 380,
+  "category": "保温材",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "BV-20",
+  "name": "ボールバルブ",
+  "spec": "20A",
+  "unit": "個",
+  "cost": 2300,
+  "category": "バルブ",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "GV-25",
+  "name": "仕切弁",
+  "spec": "25A",
+  "unit": "個",
+  "cost": 3900,
+  "category": "バルブ",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "CV-20",
+  "name": "逆止弁",
+  "spec": "20A",
+  "unit": "個",
+  "cost": 3200,
+  "category": "バルブ",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "MB-20",
+  "name": "量水器ボックス",
+  "spec": "20A用",
+  "unit": "個",
+  "cost": 4800,
+  "category": "バルブ",
+  "supplier": "みちのく設備商会"
+ },
+ {
+  "code": "WH-24",
+  "name": "ガス給湯器 オート",
+  "spec": "24号",
+  "unit": "台",
+  "cost": 118000,
+  "category": "設備機器",
+  "supplier": "東北住設"
+ },
+ {
+  "code": "WH-EC",
+  "name": "電気給湯機 ヒートポンプ式",
+  "spec": "370L",
+  "unit": "台",
+  "cost": 385000,
+  "category": "設備機器",
+  "supplier": "東北住設"
+ },
+ {
+  "code": "KS-01",
+  "name": "キッチン混合水栓 シングルレバー",
+  "spec": "壁付",
+  "unit": "台",
+  "cost": 18500,
+  "category": "設備機器",
+  "supplier": "東北住設"
+ },
+ {
+  "code": "TO-01",
+  "name": "洋風便器 一体型",
+  "spec": "床排水",
+  "unit": "台",
+  "cost": 72000,
+  "category": "設備機器",
+  "supplier": "東北住設"
+ },
+ {
+  "code": "WB-01",
+  "name": "洗面化粧台",
+  "spec": "W750",
+  "unit": "台",
+  "cost": 46000,
+  "category": "設備機器",
+  "supplier": "東北住設"
+ },
+ {
+  "code": "BD-01",
+  "name": "塩ビ用接着剤",
+  "spec": "1kg",
+  "unit": "缶",
+  "cost": 1450,
+  "category": "雑材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "ZA-20",
+  "name": "吊りバンド",
+  "spec": "20A",
+  "unit": "個",
+  "cost": 85,
+  "category": "雑材",
+  "supplier": "仙台管材"
+ },
+ {
+  "code": "SL-13",
+  "name": "シールテープ",
+  "spec": "13mm×15m",
+  "unit": "巻",
+  "cost": 90,
+  "category": "雑材",
+  "supplier": "仙台管材"
+ }
+]
