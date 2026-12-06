@@ -47,7 +47,7 @@ export default async function EditEstimatePage({
               href={`/pc/estimates/${id}/document`}
               className="rounded-md bg-[#1a3a6a] px-3 py-2 text-[12px] font-bold text-white hover:bg-[#13304f] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
             >
-              見積書を見る(お客様向け / 社内用)
+              見積書を見る(お客様向け)
             </Link>
             <a
               href={`/api/estimates/${id}/pdf`}

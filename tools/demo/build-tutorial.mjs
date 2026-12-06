@@ -319,25 +319,13 @@ async function run(page) {
   await step(page, {
     chapter: 3,
     title: "お客様に出す見積書が、そのまま出来上がる",
-    body: "会社の住所・電話・担当者・印鑑も入った見積書です。印刷や PDF でそのまま出せます。お客様向けなので、原価や粗利は載りません。\n同じ見積から、社内用も出せます。",
+    body: "会社の住所・電話・担当者・印鑑も入った見積書です。印刷や PDF でそのまま出せます。原価や粗利は載りません。\n原価と粗利は、さきほどの見積作成の画面だけで確認できます。お客様に間違って渡さないよう、その画面は印刷しても原価・粗利が出ません。\nお客様から注文をもらえたら、この見積から契約書を作ります。",
     notes: [
       [page.getByText("PDF(お客様向け)"), "PDF のファイルにして、メールで送れます"],
       [page.getByText("印鑑と印字の設定"), "社印・担当者印を押すかどうかなどを選べます"],
+      [page.getByRole("note").filter({ hasText: "原価・粗利は載りません" }), "原価・粗利は見積書には載せず、見積作成の画面だけで見ます"],
       [page.getByText(/^〒985-0823/), "会社の住所・電話は、自社情報の設定から自動で入ります"],
     ],
-    target: page.getByRole("link", { name: "社内用(原価・粗利も表示)" }),
-    action: "「社内用」を押す",
-  });
-  await page.getByRole("link", { name: "社内用(原価・粗利も表示)" }).click();
-  await page.waitForLoadState("networkidle");
-  await pause(400);
-  await page.getByRole("link", { name: /契約書を作る/ }).scrollIntoViewIfNeeded().catch(() => {});
-  await page.mouse.wheel(0, 380);
-  await pause(400);
-  await step(page, {
-    chapter: 3,
-    title: "社内用には、原価と粗利も載る",
-    body: "社内用は、行ごとの原価と粗利まで載った見積書です。社内の確認や、社長への報告に使えます。\nお客様から注文をもらえたら、この見積から契約書を作ります。",
     target: page.getByRole("link", { name: /契約書を作る/ }),
     action: "「契約書を作る」を押す",
   });

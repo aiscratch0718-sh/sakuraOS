@@ -17,35 +17,26 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const n0 = (n: number) => Math.round(n).toLocaleString("ja-JP");
 
 /**
- * 見積書(お客様向け / 社内用)。
+ * 見積書(お客様向け)。PDF と同じ内容(宛名・工事名・工事場所・工期・有効期限・発行元・印鑑・明細・合計)。
  *
  * 出典: お客様のデモ「SAKURA OS 見積・入金デモ」の「3. 見積書」。
- * - お客様向け: PDF と同じ内容(宛名・工事名・工事場所・工期・有効期限・発行元・印鑑・明細・合計)
- * - 社内用: 明細の右に原価・粗利、最後に粗利率。印刷すると「社内用・お客様に渡さない」が必ず入る
+ * 社内用(原価・粗利つき)の見積書は作らない: 紙や PDF になると、お客様に間違って渡す危険があるため
+ * (2026-12-07 畠中様)。原価・粗利は見積作成の画面だけで見る(その画面は印刷しても原価が出ない)。
  *
- * 見積を扱える 事務 / 管理者 / system だけが開ける(原価は RLS でも同じ制限)。
+ * 見積を扱える 事務 / 管理者 / system だけが開ける。
  */
 export default async function EstimateDocumentPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ view?: string }>;
 }) {
   const { id } = await params;
-  const { view } = await searchParams;
   const session = await requireSession();
   if (!canUseEstimates(session.role)) redirect("/pc/estimates");
   if (!UUID_RE.test(id)) notFound();
 
-  const internal = view === "internal";
-  const doc = await loadEstimateDocument(session.tenantId, id, { withCosts: internal });
+  const doc = await loadEstimateDocument(session.tenantId, id);
   if (!doc) notFound();
-
-  const tab = (active: boolean) =>
-    `rounded-full border px-3.5 py-1.5 text-[13px] font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-      active ? "border-[#1a3a6a] bg-[#1a3a6a] text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-    }`;
 
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-slate-50 print:bg-white">
@@ -70,7 +61,7 @@ export default async function EstimateDocumentPage({
             >
               PDF(お客様向け)
             </a>
-            <PrintButton label={internal ? "社内用を印刷" : "この表示を印刷"} />
+            <PrintButton label="この表示を印刷" />
             <Link
               href={`/pc/estimates/${id}/contract`}
               className="rounded-md bg-emerald-700 px-3 py-2 text-[12px] font-bold text-white hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
@@ -80,14 +71,13 @@ export default async function EstimateDocumentPage({
           </div>
         </header>
 
-        <nav data-print-hide aria-label="表示の切り替え" className="flex flex-wrap items-center gap-2">
-          <Link href={`/pc/estimates/${id}/document`} aria-current={!internal ? "page" : undefined} className={tab(!internal)}>
-            お客様に出す表示
+        <p data-print-hide role="note" className="text-[12px] text-slate-600">
+          お客様に出す見積書です。原価・粗利は載りません。原価・粗利は
+          <Link href={`/pc/estimates/${id}`} className="mx-0.5 font-bold text-blue-800 underline">
+            見積作成の画面
           </Link>
-          <Link href={`/pc/estimates/${id}/document?view=internal`} aria-current={internal ? "page" : undefined} className={tab(internal)}>
-            社内用(原価・粗利も表示)
-          </Link>
-        </nav>
+          で確認できます(その画面は印刷しても原価・粗利は出ません)。
+        </p>
 
         {!doc.companyIsSet && (
           <p data-print-hide role="note" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
@@ -101,47 +91,39 @@ export default async function EstimateDocumentPage({
           </p>
         )}
 
-        {!internal && (
-          <div data-print-hide>
-            <StampSettings
-              estimateId={doc.id}
-              options={doc.stampOptions}
-              initial={{
-                stamps: doc.stamps,
-                printCompanyStamp: doc.printCompanyStamp,
-                printStaffInfo: doc.printStaffInfo,
-                printCompanyContact: doc.printCompanyContact,
-              }}
-            />
-          </div>
-        )}
+        <div data-print-hide>
+          <StampSettings
+            estimateId={doc.id}
+            options={doc.stampOptions}
+            initial={{
+              stamps: doc.stamps,
+              printCompanyStamp: doc.printCompanyStamp,
+              printStaffInfo: doc.printStaffInfo,
+              printCompanyContact: doc.printCompanyContact,
+            }}
+          />
+        </div>
 
-        <Paper doc={doc} internal={internal} />
+        <Paper doc={doc} />
       </main>
     </div>
   );
 }
 
-function Paper({ doc, internal }: { doc: EstimateDocument; internal: boolean }) {
+function Paper({ doc }: { doc: EstimateDocument }) {
   const expiry = doc.expiryDate ?? addDays(doc.issueDate, DEFAULT_EXPIRY_DAYS);
   const shownStamps = doc.stampOptions.filter((s) => doc.stamps[s.key] && (doc.printCompanyStamp || !s.isCompanyStamp));
-  const profitYen = doc.costYen === null ? null : doc.subtotalYen - doc.costYen;
   const company = doc.company;
   const th = "border border-[#9aa6b2] bg-[#eef2f6] px-2 py-1.5 text-left font-bold text-[#333] whitespace-nowrap";
-  // 数字・単位の列は折り返さない(社内用で列が増えても 1 文字ずつ折り返さないように)
+  // 数字・単位の列は折り返さない
   const tdNum = "border border-[#9aa6b2] px-2 py-1.5 text-right tabular-nums whitespace-nowrap";
   const td = "border border-[#9aa6b2] px-2 py-1.5";
 
   return (
     <article
-      aria-label={internal ? "見積書(社内用)" : "見積書(お客様向け)"}
+      aria-label="見積書(お客様向け)"
       className="mx-auto w-full max-w-[860px] rounded border border-slate-300 bg-white p-[clamp(18px,5vw,56px)] text-[14px] text-[#1a1a1a] shadow-[0_2px_10px_rgba(20,40,70,0.08)] print:max-w-none print:border-0 print:p-0 print:shadow-none"
     >
-      {internal && (
-        <p className="mb-4 rounded border-2 border-rose-700 bg-rose-50 px-3 py-2 text-center text-[13px] font-black tracking-wide text-rose-800">
-          社内用・お客様に渡さない(原価・粗利を含みます)
-        </p>
-      )}
       <h2 className="mb-5 border-b-[3px] border-double border-[#1a1a1a] pb-2 text-center text-[26px] font-black tracking-[0.4em]">御見積書</h2>
 
       <div className="mb-4 grid grid-cols-1 gap-5 md:grid-cols-2 print:grid-cols-2">
@@ -249,16 +231,6 @@ function Paper({ doc, internal }: { doc: EstimateDocument; internal: boolean }) 
               <th scope="col" className={`${th} text-right`}>
                 金額
               </th>
-              {internal && (
-                <>
-                  <th scope="col" className={`${th} text-right`}>
-                    原価
-                  </th>
-                  <th scope="col" className={`${th} text-right`}>
-                    粗利
-                  </th>
-                </>
-              )}
             </tr>
           </thead>
           <tbody>
@@ -270,14 +242,6 @@ function Paper({ doc, internal }: { doc: EstimateDocument; internal: boolean }) 
                 <td className={`${td} whitespace-nowrap`}>{l.unit}</td>
                 <td className={tdNum}>{l.kind === "discount" ? "" : n0(l.unitPriceYen)}</td>
                 <td className={tdNum}>{l.amountYen < 0 ? `-${n0(-l.amountYen)}` : n0(l.amountYen)}</td>
-                {internal && (
-                  <>
-                    <td className={tdNum}>{l.costYen === null ? "" : n0(l.costYen)}</td>
-                    <td className={`${tdNum} text-[#0b8a5c]`}>
-                      {l.costYen === null ? (l.amountYen < 0 ? `-${n0(-l.amountYen)}` : "") : n0(l.amountYen - l.costYen)}
-                    </td>
-                  </>
-                )}
               </tr>
             ))}
             <tr>
@@ -285,28 +249,18 @@ function Paper({ doc, internal }: { doc: EstimateDocument; internal: boolean }) 
                 小計(税抜)
               </td>
               <td className={`${td} text-right font-black tabular-nums`}>{n0(doc.subtotalYen)}</td>
-              {internal && (
-                <>
-                  <td className={tdNum}>{n0(doc.costYen ?? 0)}</td>
-                  <td className={`${tdNum} font-black text-[#0b8a5c]`}>
-                    {profitYen === null ? "" : `${n0(profitYen)}(${doc.subtotalYen > 0 ? ((profitYen / doc.subtotalYen) * 100).toFixed(1) : "—"}%)`}
-                  </td>
-                </>
-              )}
             </tr>
             <tr>
               <td colSpan={5} className={`${td} text-right`}>
                 消費税({Math.round(doc.taxRate * 100)}%)
               </td>
               <td className={`${td} text-right tabular-nums`}>{n0(doc.taxYen)}</td>
-              {internal && <td colSpan={2} className={td} />}
             </tr>
             <tr>
               <td colSpan={5} className={`${td} text-right font-black`}>
                 合計(税込)
               </td>
               <td className={`${td} text-right font-black tabular-nums`}>{n0(doc.totalYen)}</td>
-              {internal && <td colSpan={2} className={td} />}
             </tr>
           </tbody>
         </table>
@@ -315,9 +269,6 @@ function Paper({ doc, internal }: { doc: EstimateDocument; internal: boolean }) 
       <p className="mt-3.5 whitespace-pre-wrap text-[12px]">
         備考:{doc.note ? `${doc.note}\n` : ""}本見積に記載のない追加工事は別途御見積いたします。
       </p>
-      {internal && (
-        <p className="mt-4 text-center text-[11px] font-bold text-rose-800">社内用・お客様に渡さない</p>
-      )}
     </article>
   );
 }

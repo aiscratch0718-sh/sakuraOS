@@ -157,9 +157,7 @@ async function sceneDocument(page) {
   await say(page, "③ 見積書:お客様に出す形が、そのまま出来上がります", "会社の住所・印鑑も入る。PDF でも出せる", 3400);
   await page.mouse.wheel(0, 400);
   await sleep(1200);
-  await click(page, page.getByRole("link", { name: "社内用(原価・粗利も表示)" }), 500);
-  await page.waitForLoadState("networkidle");
-  await say(page, "同じ見積から、社内用(原価・粗利つき)も出せます", "お客様向けには原価は出ない", 3400);
+  await say(page, "見積書には、原価・粗利は載りません", "原価・粗利は見積作成の画面だけで見る(印刷にも出ない)", 3400);
   await page.mouse.wheel(0, -400);
   await sleep(500);
 }

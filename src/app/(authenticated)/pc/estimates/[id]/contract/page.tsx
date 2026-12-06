@@ -33,7 +33,7 @@ export default async function EstimateContractPage({ params }: { params: Promise
 
   const supabase = await createClient();
   const [doc, contractRes] = await Promise.all([
-    loadEstimateDocument(session.tenantId, id, { withCosts: false }),
+    loadEstimateDocument(session.tenantId, id),
     supabase.from("estimates").select("contract_date, payment_terms, project_id").eq("id", id).eq("tenant_id", session.tenantId).maybeSingle(),
   ]);
   if (!doc) notFound();

@@ -24,7 +24,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!canUseEstimates(session.role)) return NextResponse.json({ error: "権限がありません" }, { status: 403 });
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "見積が見つかりません" }, { status: 404 });
 
-  const doc = await loadEstimateDocument(session.tenantId, id, { withCosts: false });
+  const doc = await loadEstimateDocument(session.tenantId, id);
   if (!doc) return NextResponse.json({ error: "見積が見つかりません" }, { status: 404 });
 
   const selectedStamps: StampDef[] = doc.stampOptions

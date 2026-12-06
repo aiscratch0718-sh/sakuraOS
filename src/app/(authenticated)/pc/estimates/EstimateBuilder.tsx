@@ -154,406 +154,412 @@ export function EstimateBuilder({
   const canSave = !schemaMissing && !saving;
 
   return (
-    <div className="flex flex-col gap-3">
-      {schemaMissing && (
-        <Banner tone="amber" role="alert">
-          見積の原価を保存する場所が、まだデータベースに用意されていません(migration 0018 が未適用)。適用されるまで保存はできません。
-        </Banner>
-      )}
-      {error && (
-        <Banner tone="rose" role="alert">
-          {error}
-        </Banner>
-      )}
-      {notice && (
-        <Banner tone="emerald" role="status">
-          {notice}
-        </Banner>
-      )}
+    <>
+      {/* 原価・粗利はこの画面だけで見る。印刷すると中身の代わりにこの案内だけが出る(お客様に原価が渡らないように) */}
+      <p className="hidden rounded border-2 border-slate-400 p-4 text-[14px] font-bold text-slate-800 print:block">
+        この画面は原価・粗利を含むため、印刷できません。お客様に出す見積書は「見積書を見る」または「見積書 PDF」から印刷してください。
+      </p>
+      <div className="flex flex-col gap-3 print:hidden">
+        {schemaMissing && (
+          <Banner tone="amber" role="alert">
+            見積の原価を保存する場所が、まだデータベースに用意されていません(migration 0018 が未適用)。適用されるまで保存はできません。
+          </Banner>
+        )}
+        {error && (
+          <Banner tone="rose" role="alert">
+            {error}
+          </Banner>
+        )}
+        {notice && (
+          <Banner tone="emerald" role="status">
+            {notice}
+          </Banner>
+        )}
 
-      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="flex min-w-0 flex-col gap-3">
-          {/* ---------- 基本情報 ---------- */}
-          <Panel title="基本情報">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Field label="お客様" required error={fe("customerId")}>
-                <select value={form.customerId} onChange={(e) => patch({ customerId: e.target.value })} className={inputCls} aria-invalid={!!fe("customerId")}>
-                  <option value="">選んでください</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="工事名" required error={fe("title")} className="md:col-span-2">
-                <input value={form.title} maxLength={120} onChange={(e) => patch({ title: e.target.value })} className={inputCls} aria-invalid={!!fe("title")} />
-              </Field>
-              <Field label="担当" error={fe("staffId")}>
-                <select value={form.staffId} onChange={(e) => patch({ staffId: e.target.value })} className={inputCls}>
-                  <option value="">選ばない</option>
-                  {members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="工事場所" error={fe("siteAddress")} className="col-span-2">
-                <input value={form.siteAddress} maxLength={200} onChange={(e) => patch({ siteAddress: e.target.value })} className={inputCls} />
-              </Field>
-              <Field label="着工予定" error={fe("workStart")}>
-                <input type="date" value={form.workStart} onChange={(e) => patch({ workStart: e.target.value })} className={inputCls} />
-              </Field>
-              <Field label="完工予定" error={fe("workEnd")}>
-                <input type="date" value={form.workEnd} onChange={(e) => patch({ workEnd: e.target.value })} className={inputCls} aria-invalid={!!fe("workEnd")} />
-              </Field>
-              <Field label="案件(任意)" error={fe("projectId")} className="col-span-2">
-                <select value={form.projectId} onChange={(e) => patch({ projectId: e.target.value })} className={inputCls}>
-                  <option value="">紐づけない</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="発行日" required error={fe("issueDate")}>
-                <input type="date" value={form.issueDate} onChange={(e) => patch({ issueDate: e.target.value })} className={inputCls} />
-              </Field>
-              <Field label="有効期限" error={fe("expiryDate")}>
-                <input type="date" value={form.expiryDate} onChange={(e) => patch({ expiryDate: e.target.value })} className={inputCls} aria-invalid={!!fe("expiryDate")} />
-              </Field>
-              {!form.isNew && (
-                <Field label="状態">
-                  <select value={form.status} onChange={(e) => patch({ status: e.target.value as EstimateStatus })} className={inputCls}>
-                    {ESTIMATE_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {ESTIMATE_STATUS_LABEL[s]}
+        <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="flex min-w-0 flex-col gap-3">
+            {/* ---------- 基本情報 ---------- */}
+            <Panel title="基本情報">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Field label="お客様" required error={fe("customerId")}>
+                  <select value={form.customerId} onChange={(e) => patch({ customerId: e.target.value })} className={inputCls} aria-invalid={!!fe("customerId")}>
+                    <option value="">選んでください</option>
+                    {customers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
                       </option>
                     ))}
                   </select>
                 </Field>
-              )}
-              <Field label="備考(見積書に載ります)" error={fe("note")} className="col-span-2 md:col-span-3">
-                <input value={form.note} maxLength={2000} onChange={(e) => patch({ note: e.target.value })} className={inputCls} />
-              </Field>
-            </div>
-            <p className="mt-2 text-[11px] text-slate-600">
-              {totals.site.days > 0
-                ? `工期 ${totals.site.days}日間(${shortDate(form.workStart)} 〜 ${shortDate(form.workEnd)})`
-                : "着工予定と完工予定を入れると、工期の日数ぶんの現場経費が入ります。"}
-            </p>
-          </Panel>
+                <Field label="工事名" required error={fe("title")} className="md:col-span-2">
+                  <input value={form.title} maxLength={120} onChange={(e) => patch({ title: e.target.value })} className={inputCls} aria-invalid={!!fe("title")} />
+                </Field>
+                <Field label="担当" error={fe("staffId")}>
+                  <select value={form.staffId} onChange={(e) => patch({ staffId: e.target.value })} className={inputCls}>
+                    <option value="">選ばない</option>
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="工事場所" error={fe("siteAddress")} className="col-span-2">
+                  <input value={form.siteAddress} maxLength={200} onChange={(e) => patch({ siteAddress: e.target.value })} className={inputCls} />
+                </Field>
+                <Field label="着工予定" error={fe("workStart")}>
+                  <input type="date" value={form.workStart} onChange={(e) => patch({ workStart: e.target.value })} className={inputCls} />
+                </Field>
+                <Field label="完工予定" error={fe("workEnd")}>
+                  <input type="date" value={form.workEnd} onChange={(e) => patch({ workEnd: e.target.value })} className={inputCls} aria-invalid={!!fe("workEnd")} />
+                </Field>
+                <Field label="案件(任意)" error={fe("projectId")} className="col-span-2">
+                  <select value={form.projectId} onChange={(e) => patch({ projectId: e.target.value })} className={inputCls}>
+                    <option value="">紐づけない</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="発行日" required error={fe("issueDate")}>
+                  <input type="date" value={form.issueDate} onChange={(e) => patch({ issueDate: e.target.value })} className={inputCls} />
+                </Field>
+                <Field label="有効期限" error={fe("expiryDate")}>
+                  <input type="date" value={form.expiryDate} onChange={(e) => patch({ expiryDate: e.target.value })} className={inputCls} aria-invalid={!!fe("expiryDate")} />
+                </Field>
+                {!form.isNew && (
+                  <Field label="状態">
+                    <select value={form.status} onChange={(e) => patch({ status: e.target.value as EstimateStatus })} className={inputCls}>
+                      {ESTIMATE_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {ESTIMATE_STATUS_LABEL[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                <Field label="備考(見積書に載ります)" error={fe("note")} className="col-span-2 md:col-span-3">
+                  <input value={form.note} maxLength={2000} onChange={(e) => patch({ note: e.target.value })} className={inputCls} />
+                </Field>
+              </div>
+              <p className="mt-2 text-[11px] text-slate-600">
+                {totals.site.days > 0
+                  ? `工期 ${totals.site.days}日間(${shortDate(form.workStart)} 〜 ${shortDate(form.workEnd)})`
+                  : "着工予定と完工予定を入れると、工期の日数ぶんの現場経費が入ります。"}
+              </p>
+            </Panel>
 
-          {/* ---------- 材料 ---------- */}
-          <Panel
-            title="材料"
-            badge={`${form.materials.length}行`}
-            actions={
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-                <label htmlFor="bulk-markup">上乗せ率を一括で</label>
-                <input
-                  id="bulk-markup"
-                  type="number"
-                  step={1}
-                  value={bulkMarkup}
-                  onChange={(e) => setBulkMarkup(toNum(e.target.value))}
-                  className={`${numCls} w-[70px]`}
-                />
-                <span>%</span>
+            {/* ---------- 材料 ---------- */}
+            <Panel
+              title="材料"
+              badge={`${form.materials.length}行`}
+              actions={
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                  <label htmlFor="bulk-markup">上乗せ率を一括で</label>
+                  <input
+                    id="bulk-markup"
+                    type="number"
+                    step={1}
+                    value={bulkMarkup}
+                    onChange={(e) => setBulkMarkup(toNum(e.target.value))}
+                    className={`${numCls} w-[70px]`}
+                  />
+                  <span>%</span>
+                  <button
+                    type="button"
+                    disabled={form.materials.length === 0}
+                    onClick={() => patch({ materials: form.materials.map((l) => ({ ...l, markupPct: bulkMarkup })) })}
+                    className={ghostBtn}
+                  >
+                    全行に適用
+                  </button>
+                </div>
+              }
+            >
+              {costItems.length === 0 && (
+                <p role="note" className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                  原価表にまだ材料がありません。
+                  <Link href="/pc/cost-items" className="mx-1 font-bold underline">
+                    原価表
+                  </Link>
+                  から CSV を取り込むと、ここで材料を選べます(手入力もできます)。
+                </p>
+              )}
+              <div className="overflow-x-auto">
+                <table className="w-full text-[12px]">
+                  <caption className="sr-only">材料の明細</caption>
+                  <thead className="bg-slate-50 text-[11px] text-slate-600">
+                    <tr>
+                      <Th className="min-w-[200px]">材料</Th>
+                      <Th right>原価単価</Th>
+                      <Th right className="w-[90px]">
+                        数量
+                      </Th>
+                      <Th right className="w-[90px]">
+                        上乗せ率 %
+                      </Th>
+                      <Th right>見積単価</Th>
+                      <Th right>金額</Th>
+                      <Th right>粗利</Th>
+                      <Th>
+                        <span className="sr-only">操作</span>
+                      </Th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {form.materials.map((l, i) => {
+                      const r = totals.materials[i]!;
+                      const master = l.costItemId ? costById.get(l.costItemId) : undefined;
+                      const manual = !l.costItemId;
+                      const err = lineError(`materials.${i}`);
+                      const label = `材料 ${i + 1} 行目`;
+                      return (
+                        <tr key={l.key} className={err ? "bg-rose-50" : undefined}>
+                          <td className="px-2 py-1.5 align-top">
+                            <select
+                              value={l.costItemId ?? (l.name || l.unitCostYen > 0 ? MANUAL : "")}
+                              onChange={(e) => chooseMaterial(l.key, e.target.value)}
+                              aria-label={`${label}の材料`}
+                              className={inputCls}
+                            >
+                              <option value="">材料を選択…</option>
+                              <option value={MANUAL}>(原価表に無い材料を手入力)</option>
+                              {l.costItemId && !master && <option value={l.costItemId}>{`${l.name} ${l.spec}(原価表から削除済み)`}</option>}
+                              {categories.map(([cat, list]) => (
+                                <optgroup key={cat} label={cat}>
+                                  {list.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.name} {c.spec}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))}
+                            </select>
+                            {manual ? (
+                              <div className="mt-1 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_64px] gap-1">
+                                <input value={l.name} maxLength={120} placeholder="品名" aria-label={`${label}の品名`} onChange={(e) => patchMaterial(l.key, { name: e.target.value })} className={inputCls} />
+                                <input value={l.spec} maxLength={120} placeholder="規格" aria-label={`${label}の規格`} onChange={(e) => patchMaterial(l.key, { spec: e.target.value })} className={inputCls} />
+                                <input value={l.unit} maxLength={20} placeholder="単位" aria-label={`${label}の単位`} onChange={(e) => patchMaterial(l.key, { unit: e.target.value })} className={inputCls} />
+                              </div>
+                            ) : (
+                              <div className="mt-0.5 text-[11px] text-slate-600">
+                                {l.code}・{l.unit}
+                                {master?.supplier ? `・${master.supplier}` : ""}
+                              </div>
+                            )}
+                            {master && master.costYen !== l.unitCostYen && (
+                              <button
+                                type="button"
+                                onClick={() => patchMaterial(l.key, { unitCostYen: master.costYen })}
+                                className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-500 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-800 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                              >
+                                <RefreshCw className="h-3 w-3" aria-hidden />
+                                原価表が {yenCost(master.costYen)} に改定。更新する
+                              </button>
+                            )}
+                            {err && <p className="mt-1 text-[11px] font-bold text-rose-700">{err}</p>}
+                          </td>
+                          <td className="px-2 py-1.5 text-right align-top">
+                            {manual ? (
+                              <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                value={l.unitCostYen}
+                                aria-label={`${label}の原価単価`}
+                                onChange={(e) => patchMaterial(l.key, { unitCostYen: toNum(e.target.value) })}
+                                className={`${numCls} w-[100px]`}
+                              />
+                            ) : (
+                              <span className="tabular-nums text-slate-800">
+                                {yenCost(l.unitCostYen)}
+                                <span className="text-[11px] text-slate-600">/{l.unit}</span>
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-2 py-1.5 align-top">
+                            <input type="number" min={0} step={0.5} value={l.qty} aria-label={`${label}の数量`} onChange={(e) => patchMaterial(l.key, { qty: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
+                          </td>
+                          <td className="px-2 py-1.5 align-top">
+                            <input type="number" step={1} value={l.markupPct} aria-label={`${label}の上乗せ率`} onChange={(e) => patchMaterial(l.key, { markupPct: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
+                          </td>
+                          <Num>{formatYen(r.unitPriceYen)}</Num>
+                          <Num bold>{formatYen(r.amountYen)}</Num>
+                          <Num className={r.profitYen < 0 ? "text-rose-700" : "text-emerald-700"}>{formatYen(r.profitYen)}</Num>
+                          <td className="px-1 py-1.5 align-top">
+                            <RemoveButton label={`${label}を削除`} onClick={() => patch({ materials: form.materials.filter((x) => x.key !== l.key) })} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {form.materials.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="px-2 py-4 text-center text-[12px] text-slate-600">
+                          まだ材料がありません。「材料を追加」から入れてください。
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {fe("materials") && <p className="mt-1 text-[11px] font-bold text-rose-700">{fe("materials")}</p>}
+              <button type="button" onClick={addMaterial} className={`${ghostBtn} mt-2`}>
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                材料を追加
+              </button>
+            </Panel>
+
+            {/* ---------- 人工 ---------- */}
+            <Panel title="人工(労務)" badge={`${form.labor.length}行`}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-[12px]">
+                  <caption className="sr-only">人工の明細</caption>
+                  <thead className="bg-slate-50 text-[11px] text-slate-600">
+                    <tr>
+                      <Th className="min-w-[200px]">職種</Th>
+                      <Th right className="w-[120px]">
+                        原価/人工
+                      </Th>
+                      <Th right className="w-[90px]">
+                        人工数
+                      </Th>
+                      <Th right className="w-[90px]">
+                        上乗せ率 %
+                      </Th>
+                      <Th right>見積単価</Th>
+                      <Th right>金額</Th>
+                      <Th right>粗利</Th>
+                      <Th>
+                        <span className="sr-only">操作</span>
+                      </Th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {form.labor.map((l, i) => {
+                      const r = totals.labor[i]!;
+                      const err = lineError(`labor.${i}`);
+                      const label = `人工 ${i + 1} 行目`;
+                      const known = laborRates.some((x) => x.name === l.name);
+                      return (
+                        <tr key={l.key} className={err ? "bg-rose-50" : undefined}>
+                          <td className="px-2 py-1.5 align-top">
+                            <select
+                              value={known ? l.name : MANUAL}
+                              aria-label={`${label}の職種`}
+                              onChange={(e) => {
+                                const rate = laborRates.find((x) => x.name === e.target.value);
+                                patchLabor(l.key, rate ? { name: rate.name, unitCostYen: rate.costPerDayYen } : { name: "" });
+                              }}
+                              className={inputCls}
+                            >
+                              {laborRates.map((x) => (
+                                <option key={x.id} value={x.name}>
+                                  {x.name}
+                                </option>
+                              ))}
+                              <option value={MANUAL}>(職種を手入力)</option>
+                            </select>
+                            {!known && (
+                              <input value={l.name} maxLength={120} placeholder="職種" aria-label={`${label}の職種名`} onChange={(e) => patchLabor(l.key, { name: e.target.value })} className={`${inputCls} mt-1`} />
+                            )}
+                            {err && <p className="mt-1 text-[11px] font-bold text-rose-700">{err}</p>}
+                          </td>
+                          <td className="px-2 py-1.5 align-top">
+                            <input type="number" min={0} step={100} value={l.unitCostYen} aria-label={`${label}の 1 人工あたりの原価`} onChange={(e) => patchLabor(l.key, { unitCostYen: toNum(e.target.value) })} className={`${numCls} min-w-[96px]`} />
+                          </td>
+                          <td className="px-2 py-1.5 align-top">
+                            <input type="number" min={0} step={0.5} value={l.qty} aria-label={`${label}の人工数`} onChange={(e) => patchLabor(l.key, { qty: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
+                          </td>
+                          <td className="px-2 py-1.5 align-top">
+                            <input type="number" step={1} value={l.markupPct} aria-label={`${label}の上乗せ率`} onChange={(e) => patchLabor(l.key, { markupPct: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
+                          </td>
+                          <Num>{formatYen(r.unitPriceYen)}</Num>
+                          <Num bold>{formatYen(r.amountYen)}</Num>
+                          <Num className={r.profitYen < 0 ? "text-rose-700" : "text-emerald-700"}>{formatYen(r.profitYen)}</Num>
+                          <td className="px-1 py-1.5 align-top">
+                            <RemoveButton label={`${label}を削除`} onClick={() => patch({ labor: form.labor.filter((x) => x.key !== l.key) })} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {form.labor.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="px-2 py-4 text-center text-[12px] text-slate-600">
+                          まだ人工がありません。「人工を追加」から入れてください。
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <button type="button" onClick={addLabor} className={`${ghostBtn} mt-2`}>
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                人工を追加
+              </button>
+              <p className="mt-2 text-[11px] text-slate-600">人工の原価は仮の値です(職種ごとの単価のデータ待ち)。行ごとに直せます。</p>
+            </Panel>
+
+            {/* ---------- 現場経費・値引き ---------- */}
+            <Panel title="現場経費・値引き">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Field label="現場経費 原価/日" error={fe("siteCostPerDayYen")}>
+                  <input type="number" min={0} step={100} value={form.siteCostPerDayYen} onChange={(e) => patch({ siteCostPerDayYen: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
+                </Field>
+                <Field label="上乗せ率 %" error={fe("siteMarkupPct")}>
+                  <input type="number" step={1} value={form.siteMarkupPct} onChange={(e) => patch({ siteMarkupPct: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
+                </Field>
+                <Field label="工期日数 × 単価">
+                  <output className={`${inputCls} block bg-slate-50 text-right tabular-nums`}>
+                    {totals.site.days}日 × {formatYen(totals.site.unitPriceYen)} = {formatYen(totals.site.amountYen)}
+                  </output>
+                </Field>
+                <Field label="値引き(税抜)" error={fe("discountYen")}>
+                  <input type="number" min={0} step={100} value={form.discountYen} onChange={(e) => patch({ discountYen: toNum(e.target.value) })} className={numCls} aria-invalid={!!fe("discountYen")} />
+                </Field>
+              </div>
+              <p className="mt-2 text-[11px] text-slate-600">車両・駐車場・消耗品などを 1 日あたりで計上します。工期が延びると自動で増えます。</p>
+            </Panel>
+          </div>
+
+          {/* ---------- 利益パネル ---------- */}
+          <aside aria-label="この見積の利益" className="xl:sticky xl:top-3">
+            <div className="overflow-hidden rounded-xl border-2 border-[#1a3a6a] bg-white">
+              <div className="flex items-center justify-between gap-2 bg-[#1a3a6a] px-4 py-3 text-white">
+                <span className="text-[13px] font-bold">この見積で受注すると</span>
+                <label className="flex items-center gap-1.5 text-[12px]">
+                  目標粗利率
+                  <input
+                    type="number"
+                    min={0}
+                    max={90}
+                    value={form.targetMarginPct}
+                    onChange={(e) => patch({ targetMarginPct: Math.min(90, Math.max(0, toNum(e.target.value))) })}
+                    className="w-[60px] rounded border-0 bg-white px-1.5 py-0.5 text-right text-[13px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-yellow-300"
+                  />
+                  %
+                </label>
+              </div>
+              <div className="px-4 py-3">
+                <ProfitSummary totals={totals} targetPct={form.targetMarginPct} discountYen={form.discountYen} taxRate={form.taxRate} />
                 <button
                   type="button"
-                  disabled={form.materials.length === 0}
-                  onClick={() => patch({ materials: form.materials.map((l) => ({ ...l, markupPct: bulkMarkup })) })}
-                  className={ghostBtn}
+                  onClick={save}
+                  disabled={!canSave}
+                  className="mt-3 w-full rounded-md bg-blue-700 px-4 py-2.5 text-[14px] font-bold text-white shadow-sm hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  全行に適用
+                  {saving ? "保存しています…" : form.isNew ? "見積を保存する" : "変更を保存する"}
                 </button>
+                <p className="mt-1.5 text-center text-[11px] text-slate-600" aria-live="polite">
+                  {dirty ? "保存していない変更があります" : form.isNew ? "まだ保存されていません" : "保存済み"}
+                </p>
               </div>
-            }
-          >
-            {costItems.length === 0 && (
-              <p role="note" className="mb-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
-                原価表にまだ材料がありません。
-                <Link href="/pc/cost-items" className="mx-1 font-bold underline">
-                  原価表
-                </Link>
-                から CSV を取り込むと、ここで材料を選べます(手入力もできます)。
-              </p>
-            )}
-            <div className="overflow-x-auto">
-              <table className="w-full text-[12px]">
-                <caption className="sr-only">材料の明細</caption>
-                <thead className="bg-slate-50 text-[11px] text-slate-600">
-                  <tr>
-                    <Th className="min-w-[200px]">材料</Th>
-                    <Th right>原価単価</Th>
-                    <Th right className="w-[90px]">
-                      数量
-                    </Th>
-                    <Th right className="w-[90px]">
-                      上乗せ率 %
-                    </Th>
-                    <Th right>見積単価</Th>
-                    <Th right>金額</Th>
-                    <Th right>粗利</Th>
-                    <Th>
-                      <span className="sr-only">操作</span>
-                    </Th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {form.materials.map((l, i) => {
-                    const r = totals.materials[i]!;
-                    const master = l.costItemId ? costById.get(l.costItemId) : undefined;
-                    const manual = !l.costItemId;
-                    const err = lineError(`materials.${i}`);
-                    const label = `材料 ${i + 1} 行目`;
-                    return (
-                      <tr key={l.key} className={err ? "bg-rose-50" : undefined}>
-                        <td className="px-2 py-1.5 align-top">
-                          <select
-                            value={l.costItemId ?? (l.name || l.unitCostYen > 0 ? MANUAL : "")}
-                            onChange={(e) => chooseMaterial(l.key, e.target.value)}
-                            aria-label={`${label}の材料`}
-                            className={inputCls}
-                          >
-                            <option value="">材料を選択…</option>
-                            <option value={MANUAL}>(原価表に無い材料を手入力)</option>
-                            {l.costItemId && !master && <option value={l.costItemId}>{`${l.name} ${l.spec}(原価表から削除済み)`}</option>}
-                            {categories.map(([cat, list]) => (
-                              <optgroup key={cat} label={cat}>
-                                {list.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.name} {c.spec}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            ))}
-                          </select>
-                          {manual ? (
-                            <div className="mt-1 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_64px] gap-1">
-                              <input value={l.name} maxLength={120} placeholder="品名" aria-label={`${label}の品名`} onChange={(e) => patchMaterial(l.key, { name: e.target.value })} className={inputCls} />
-                              <input value={l.spec} maxLength={120} placeholder="規格" aria-label={`${label}の規格`} onChange={(e) => patchMaterial(l.key, { spec: e.target.value })} className={inputCls} />
-                              <input value={l.unit} maxLength={20} placeholder="単位" aria-label={`${label}の単位`} onChange={(e) => patchMaterial(l.key, { unit: e.target.value })} className={inputCls} />
-                            </div>
-                          ) : (
-                            <div className="mt-0.5 text-[11px] text-slate-600">
-                              {l.code}・{l.unit}
-                              {master?.supplier ? `・${master.supplier}` : ""}
-                            </div>
-                          )}
-                          {master && master.costYen !== l.unitCostYen && (
-                            <button
-                              type="button"
-                              onClick={() => patchMaterial(l.key, { unitCostYen: master.costYen })}
-                              className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-500 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-800 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-                            >
-                              <RefreshCw className="h-3 w-3" aria-hidden />
-                              原価表が {yenCost(master.costYen)} に改定。更新する
-                            </button>
-                          )}
-                          {err && <p className="mt-1 text-[11px] font-bold text-rose-700">{err}</p>}
-                        </td>
-                        <td className="px-2 py-1.5 text-right align-top">
-                          {manual ? (
-                            <input
-                              type="number"
-                              min={0}
-                              step="any"
-                              value={l.unitCostYen}
-                              aria-label={`${label}の原価単価`}
-                              onChange={(e) => patchMaterial(l.key, { unitCostYen: toNum(e.target.value) })}
-                              className={`${numCls} w-[100px]`}
-                            />
-                          ) : (
-                            <span className="tabular-nums text-slate-800">
-                              {yenCost(l.unitCostYen)}
-                              <span className="text-[11px] text-slate-600">/{l.unit}</span>
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-2 py-1.5 align-top">
-                          <input type="number" min={0} step={0.5} value={l.qty} aria-label={`${label}の数量`} onChange={(e) => patchMaterial(l.key, { qty: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
-                        </td>
-                        <td className="px-2 py-1.5 align-top">
-                          <input type="number" step={1} value={l.markupPct} aria-label={`${label}の上乗せ率`} onChange={(e) => patchMaterial(l.key, { markupPct: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
-                        </td>
-                        <Num>{formatYen(r.unitPriceYen)}</Num>
-                        <Num bold>{formatYen(r.amountYen)}</Num>
-                        <Num className={r.profitYen < 0 ? "text-rose-700" : "text-emerald-700"}>{formatYen(r.profitYen)}</Num>
-                        <td className="px-1 py-1.5 align-top">
-                          <RemoveButton label={`${label}を削除`} onClick={() => patch({ materials: form.materials.filter((x) => x.key !== l.key) })} />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {form.materials.length === 0 && (
-                    <tr>
-                      <td colSpan={8} className="px-2 py-4 text-center text-[12px] text-slate-600">
-                        まだ材料がありません。「材料を追加」から入れてください。
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
             </div>
-            {fe("materials") && <p className="mt-1 text-[11px] font-bold text-rose-700">{fe("materials")}</p>}
-            <button type="button" onClick={addMaterial} className={`${ghostBtn} mt-2`}>
-              <Plus className="h-3.5 w-3.5" aria-hidden />
-              材料を追加
-            </button>
-          </Panel>
-
-          {/* ---------- 人工 ---------- */}
-          <Panel title="人工(労務)" badge={`${form.labor.length}行`}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-[12px]">
-                <caption className="sr-only">人工の明細</caption>
-                <thead className="bg-slate-50 text-[11px] text-slate-600">
-                  <tr>
-                    <Th className="min-w-[200px]">職種</Th>
-                    <Th right className="w-[120px]">
-                      原価/人工
-                    </Th>
-                    <Th right className="w-[90px]">
-                      人工数
-                    </Th>
-                    <Th right className="w-[90px]">
-                      上乗せ率 %
-                    </Th>
-                    <Th right>見積単価</Th>
-                    <Th right>金額</Th>
-                    <Th right>粗利</Th>
-                    <Th>
-                      <span className="sr-only">操作</span>
-                    </Th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {form.labor.map((l, i) => {
-                    const r = totals.labor[i]!;
-                    const err = lineError(`labor.${i}`);
-                    const label = `人工 ${i + 1} 行目`;
-                    const known = laborRates.some((x) => x.name === l.name);
-                    return (
-                      <tr key={l.key} className={err ? "bg-rose-50" : undefined}>
-                        <td className="px-2 py-1.5 align-top">
-                          <select
-                            value={known ? l.name : MANUAL}
-                            aria-label={`${label}の職種`}
-                            onChange={(e) => {
-                              const rate = laborRates.find((x) => x.name === e.target.value);
-                              patchLabor(l.key, rate ? { name: rate.name, unitCostYen: rate.costPerDayYen } : { name: "" });
-                            }}
-                            className={inputCls}
-                          >
-                            {laborRates.map((x) => (
-                              <option key={x.id} value={x.name}>
-                                {x.name}
-                              </option>
-                            ))}
-                            <option value={MANUAL}>(職種を手入力)</option>
-                          </select>
-                          {!known && (
-                            <input value={l.name} maxLength={120} placeholder="職種" aria-label={`${label}の職種名`} onChange={(e) => patchLabor(l.key, { name: e.target.value })} className={`${inputCls} mt-1`} />
-                          )}
-                          {err && <p className="mt-1 text-[11px] font-bold text-rose-700">{err}</p>}
-                        </td>
-                        <td className="px-2 py-1.5 align-top">
-                          <input type="number" min={0} step={100} value={l.unitCostYen} aria-label={`${label}の 1 人工あたりの原価`} onChange={(e) => patchLabor(l.key, { unitCostYen: toNum(e.target.value) })} className={`${numCls} min-w-[96px]`} />
-                        </td>
-                        <td className="px-2 py-1.5 align-top">
-                          <input type="number" min={0} step={0.5} value={l.qty} aria-label={`${label}の人工数`} onChange={(e) => patchLabor(l.key, { qty: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
-                        </td>
-                        <td className="px-2 py-1.5 align-top">
-                          <input type="number" step={1} value={l.markupPct} aria-label={`${label}の上乗せ率`} onChange={(e) => patchLabor(l.key, { markupPct: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
-                        </td>
-                        <Num>{formatYen(r.unitPriceYen)}</Num>
-                        <Num bold>{formatYen(r.amountYen)}</Num>
-                        <Num className={r.profitYen < 0 ? "text-rose-700" : "text-emerald-700"}>{formatYen(r.profitYen)}</Num>
-                        <td className="px-1 py-1.5 align-top">
-                          <RemoveButton label={`${label}を削除`} onClick={() => patch({ labor: form.labor.filter((x) => x.key !== l.key) })} />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {form.labor.length === 0 && (
-                    <tr>
-                      <td colSpan={8} className="px-2 py-4 text-center text-[12px] text-slate-600">
-                        まだ人工がありません。「人工を追加」から入れてください。
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <button type="button" onClick={addLabor} className={`${ghostBtn} mt-2`}>
-              <Plus className="h-3.5 w-3.5" aria-hidden />
-              人工を追加
-            </button>
-            <p className="mt-2 text-[11px] text-slate-600">人工の原価は仮の値です(職種ごとの単価のデータ待ち)。行ごとに直せます。</p>
-          </Panel>
-
-          {/* ---------- 現場経費・値引き ---------- */}
-          <Panel title="現場経費・値引き">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Field label="現場経費 原価/日" error={fe("siteCostPerDayYen")}>
-                <input type="number" min={0} step={100} value={form.siteCostPerDayYen} onChange={(e) => patch({ siteCostPerDayYen: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
-              </Field>
-              <Field label="上乗せ率 %" error={fe("siteMarkupPct")}>
-                <input type="number" step={1} value={form.siteMarkupPct} onChange={(e) => patch({ siteMarkupPct: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
-              </Field>
-              <Field label="工期日数 × 単価">
-                <output className={`${inputCls} block bg-slate-50 text-right tabular-nums`}>
-                  {totals.site.days}日 × {formatYen(totals.site.unitPriceYen)} = {formatYen(totals.site.amountYen)}
-                </output>
-              </Field>
-              <Field label="値引き(税抜)" error={fe("discountYen")}>
-                <input type="number" min={0} step={100} value={form.discountYen} onChange={(e) => patch({ discountYen: toNum(e.target.value) })} className={numCls} aria-invalid={!!fe("discountYen")} />
-              </Field>
-            </div>
-            <p className="mt-2 text-[11px] text-slate-600">車両・駐車場・消耗品などを 1 日あたりで計上します。工期が延びると自動で増えます。</p>
-          </Panel>
+          </aside>
         </div>
-
-        {/* ---------- 利益パネル ---------- */}
-        <aside aria-label="この見積の利益" className="xl:sticky xl:top-3">
-          <div className="overflow-hidden rounded-xl border-2 border-[#1a3a6a] bg-white">
-            <div className="flex items-center justify-between gap-2 bg-[#1a3a6a] px-4 py-3 text-white">
-              <span className="text-[13px] font-bold">この見積で受注すると</span>
-              <label className="flex items-center gap-1.5 text-[12px]">
-                目標粗利率
-                <input
-                  type="number"
-                  min={0}
-                  max={90}
-                  value={form.targetMarginPct}
-                  onChange={(e) => patch({ targetMarginPct: Math.min(90, Math.max(0, toNum(e.target.value))) })}
-                  className="w-[60px] rounded border-0 bg-white px-1.5 py-0.5 text-right text-[13px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-yellow-300"
-                />
-                %
-              </label>
-            </div>
-            <div className="px-4 py-3">
-              <ProfitSummary totals={totals} targetPct={form.targetMarginPct} discountYen={form.discountYen} taxRate={form.taxRate} />
-              <button
-                type="button"
-                onClick={save}
-                disabled={!canSave}
-                className="mt-3 w-full rounded-md bg-blue-700 px-4 py-2.5 text-[14px] font-bold text-white shadow-sm hover:bg-blue-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {saving ? "保存しています…" : form.isNew ? "見積を保存する" : "変更を保存する"}
-              </button>
-              <p className="mt-1.5 text-center text-[11px] text-slate-600" aria-live="polite">
-                {dirty ? "保存していない変更があります" : form.isNew ? "まだ保存されていません" : "保存済み"}
-              </p>
-            </div>
-          </div>
-        </aside>
       </div>
-    </div>
+    </>
   );
 }
 

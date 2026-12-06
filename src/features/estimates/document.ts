@@ -4,7 +4,8 @@ import "server-only";
  * 見積書(紙の形)のための読み込み。画面の見積書と PDF の両方がこれを使い、内容をそろえる。
  *
  * - tenant_id で絞る
- * - 原価(estimate_item_costs)は withCosts のときだけ読む(社内用。事務 / 管理者 / system だけ。RLS でも同じ制限)
+ * - お客様に渡るもの専用。原価(estimate_item_costs)は読まない。原価・粗利は見積作成の画面だけで見る
+ *   (社内用の見積書は、お客様に間違って渡す危険があるため作らない。2026-12-07 畠中様)
  * - 問い合わせは 4 本(見積 + 明細 + 印鑑の一覧 + 自社情報)を並列
  */
 import { createClient } from "@/lib/supabase/server";
@@ -20,8 +21,6 @@ export type DocumentLine = {
   unit: string;
   unitPriceYen: number;
   amountYen: number;
-  /** 社内用だけ。原価の行が無い明細(値引き・0018 より前の行)は null */
-  costYen: number | null;
 };
 
 export type StampOption = {
@@ -51,8 +50,6 @@ export type EstimateDocument = {
   taxYen: number;
   totalYen: number;
   lines: DocumentLine[];
-  /** 社内用だけ */
-  costYen: number | null;
   stamps: Record<string, boolean>;
   printCompanyStamp: boolean;
   printStaffInfo: boolean;
@@ -62,18 +59,13 @@ export type EstimateDocument = {
   companyIsSet: boolean;
 };
 
-type CostEmbed = { unit_cost_yen: number };
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
 
 export async function loadEstimateDocument(
   tenantId: string,
   estimateId: string,
-  opts: { withCosts: boolean },
 ): Promise<EstimateDocument | null> {
   const supabase = await createClient();
-  const itemColumns = opts.withCosts
-    ? "kind, name, spec, quantity, unit, unit_price_cents, amount_cents, display_order, estimate_item_costs(unit_cost_yen)"
-    : "kind, name, spec, quantity, unit, unit_price_cents, amount_cents, display_order";
 
   const [estRes, itemsRes, stampsRes, company] = await Promise.all([
     supabase
@@ -84,7 +76,7 @@ export async function loadEstimateDocument(
       .eq("id", estimateId)
       .eq("tenant_id", tenantId)
       .maybeSingle(),
-    supabase.from("estimate_items").select(itemColumns).eq("estimate_id", estimateId).order("display_order"),
+    supabase.from("estimate_items").select("kind, name, spec, quantity, unit, unit_price_cents, amount_cents, display_order").eq("estimate_id", estimateId).order("display_order"),
     supabase
       .from("approval_stamps")
       .select("stamp_key, display_name, role_name, image_path, is_company_stamp")
@@ -106,10 +98,8 @@ export async function loadEstimateDocument(
     unit: string | null;
     unit_price_cents: number;
     amount_cents: number;
-    estimate_item_costs?: CostEmbed | CostEmbed[] | null;
   };
   const lines: DocumentLine[] = ((itemsRes.data ?? []) as unknown as ItemRow[]).map((r) => {
-    const cost = opts.withCosts ? one(r.estimate_item_costs) : null;
     const quantity = Number(r.quantity);
     return {
       kind: r.kind,
@@ -119,7 +109,6 @@ export async function loadEstimateDocument(
       unit: r.unit ?? "",
       unitPriceYen: Math.round(Number(r.unit_price_cents) / 100),
       amountYen: Math.round(Number(r.amount_cents) / 100),
-      costYen: cost ? Math.round(Number(cost.unit_cost_yen) * quantity) : null,
     };
   });
 
@@ -146,7 +135,6 @@ export async function loadEstimateDocument(
     taxYen: Math.round(Number(e.tax_cents) / 100),
     totalYen: Math.round(Number(e.total_cents) / 100),
     lines,
-    costYen: opts.withCosts ? lines.reduce((s, l) => s + (l.costYen ?? 0), 0) : null,
     stamps: (e.stamps as Record<string, boolean> | null) ?? {},
     printCompanyStamp: (e.print_company_stamp as boolean | null) ?? true,
     printStaffInfo: (e.print_staff_info as boolean | null) ?? true,
