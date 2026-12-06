@@ -48,3 +48,4 @@ docs/consistency-failures.md
 
 # === Vercel ===
 .vercel
+tools/demo/out/

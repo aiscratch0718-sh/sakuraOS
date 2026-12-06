@@ -287,7 +287,7 @@ export function EstimateBuilder({
                 <caption className="sr-only">材料の明細</caption>
                 <thead className="bg-slate-50 text-[11px] text-slate-600">
                   <tr>
-                    <Th className="min-w-[240px]">材料</Th>
+                    <Th className="min-w-[200px]">材料</Th>
                     <Th right>原価単価</Th>
                     <Th right className="w-[90px]">
                       数量
@@ -375,10 +375,10 @@ export function EstimateBuilder({
                           )}
                         </td>
                         <td className="px-2 py-1.5 align-top">
-                          <input type="number" min={0} step={0.5} value={l.qty} aria-label={`${label}の数量`} onChange={(e) => patchMaterial(l.key, { qty: toNum(e.target.value) })} className={numCls} />
+                          <input type="number" min={0} step={0.5} value={l.qty} aria-label={`${label}の数量`} onChange={(e) => patchMaterial(l.key, { qty: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
                         </td>
                         <td className="px-2 py-1.5 align-top">
-                          <input type="number" step={1} value={l.markupPct} aria-label={`${label}の上乗せ率`} onChange={(e) => patchMaterial(l.key, { markupPct: toNum(e.target.value) })} className={numCls} />
+                          <input type="number" step={1} value={l.markupPct} aria-label={`${label}の上乗せ率`} onChange={(e) => patchMaterial(l.key, { markupPct: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
                         </td>
                         <Num>{formatYen(r.unitPriceYen)}</Num>
                         <Num bold>{formatYen(r.amountYen)}</Num>
@@ -462,13 +462,13 @@ export function EstimateBuilder({
                           {err && <p className="mt-1 text-[11px] font-bold text-rose-700">{err}</p>}
                         </td>
                         <td className="px-2 py-1.5 align-top">
-                          <input type="number" min={0} step={100} value={l.unitCostYen} aria-label={`${label}の 1 人工あたりの原価`} onChange={(e) => patchLabor(l.key, { unitCostYen: toNum(e.target.value) })} className={numCls} />
+                          <input type="number" min={0} step={100} value={l.unitCostYen} aria-label={`${label}の 1 人工あたりの原価`} onChange={(e) => patchLabor(l.key, { unitCostYen: toNum(e.target.value) })} className={`${numCls} min-w-[96px]`} />
                         </td>
                         <td className="px-2 py-1.5 align-top">
-                          <input type="number" min={0} step={0.5} value={l.qty} aria-label={`${label}の人工数`} onChange={(e) => patchLabor(l.key, { qty: toNum(e.target.value) })} className={numCls} />
+                          <input type="number" min={0} step={0.5} value={l.qty} aria-label={`${label}の人工数`} onChange={(e) => patchLabor(l.key, { qty: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
                         </td>
                         <td className="px-2 py-1.5 align-top">
-                          <input type="number" step={1} value={l.markupPct} aria-label={`${label}の上乗せ率`} onChange={(e) => patchLabor(l.key, { markupPct: toNum(e.target.value) })} className={numCls} />
+                          <input type="number" step={1} value={l.markupPct} aria-label={`${label}の上乗せ率`} onChange={(e) => patchLabor(l.key, { markupPct: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
                         </td>
                         <Num>{formatYen(r.unitPriceYen)}</Num>
                         <Num bold>{formatYen(r.amountYen)}</Num>
@@ -500,10 +500,10 @@ export function EstimateBuilder({
           <Panel title="現場経費・値引き">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Field label="現場経費 原価/日" error={fe("siteCostPerDayYen")}>
-                <input type="number" min={0} step={100} value={form.siteCostPerDayYen} onChange={(e) => patch({ siteCostPerDayYen: toNum(e.target.value) })} className={numCls} />
+                <input type="number" min={0} step={100} value={form.siteCostPerDayYen} onChange={(e) => patch({ siteCostPerDayYen: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
               </Field>
               <Field label="上乗せ率 %" error={fe("siteMarkupPct")}>
-                <input type="number" step={1} value={form.siteMarkupPct} onChange={(e) => patch({ siteMarkupPct: toNum(e.target.value) })} className={numCls} />
+                <input type="number" step={1} value={form.siteMarkupPct} onChange={(e) => patch({ siteMarkupPct: toNum(e.target.value) })} className={`${numCls} min-w-[56px]`} />
               </Field>
               <Field label="工期日数 × 単価">
                 <output className={`${inputCls} block bg-slate-50 text-right tabular-nums`}>

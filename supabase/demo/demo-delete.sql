@@ -7,6 +7,8 @@
 -- 本番で流す前に、件数を select で確かめること
 -- =========================================
 begin;
+delete from public.report3_idempotency_log where entry_id in (select id from public.report3_entries where id::text like 'de000000-%'
+  or project_id in (select id from public.projects where customer_id::text like 'de000000-%'));
 delete from public.report3_entries where id::text like 'de000000-%'
   or project_id in (select id from public.projects where customer_id::text like 'de000000-%');
 delete from public.schedule_assignments where id::text like 'de000000-%'
