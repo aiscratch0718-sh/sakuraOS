@@ -1,5 +1,6 @@
 "use client";
 
+import { Receipt } from "lucide-react";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { convertEstimateToInvoice } from "@/features/billing/actions/estimate";
@@ -36,7 +37,8 @@ export function ConvertToInvoiceButton({ estimateId }: { estimateId: string }) {
         disabled={isPending}
         className="btn-teal py-2 px-4 text-[12px]"
       >
-        {isPending ? "変換中..." : "🧾 請求書に変換"}
+        <Receipt className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
+        {isPending ? "変換中..." : "請求書に変換"}
       </button>
       {error && (
         <p role="alert" className="mt-1 text-[11px] text-red font-bold">

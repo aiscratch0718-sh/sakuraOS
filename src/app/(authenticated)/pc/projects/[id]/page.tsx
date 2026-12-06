@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChartColumn, ClipboardList, FileText, HardHat, Receipt, Settings } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/server/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -113,7 +114,7 @@ export default async function EditProjectPage({
       {/* === 基本情報(クラフトバンクの案件詳細と同じ並び) === */}
       <section className="panel-pad mb-4">
         <h2 className="panel-title">
-          <span aria-hidden>📋</span>
+          <ClipboardList className="h-4 w-4 text-slate-500" aria-hidden />
           <span>基本情報</span>
         </h2>
         <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1.5 text-[12px]">
@@ -147,7 +148,7 @@ export default async function EditProjectPage({
       {/* === 人工予実 === */}
       <section className="panel-pad mb-4">
         <h2 className="panel-title">
-          <span aria-hidden>👷</span>
+          <HardHat className="h-4 w-4 text-slate-500" aria-hidden />
           <span>人工予実</span>
         </h2>
         <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1.5 text-[12px]">
@@ -167,7 +168,7 @@ export default async function EditProjectPage({
       {/* === 工事概況サマリ === */}
       <section className="panel-pad mb-4">
         <h2 className="panel-title">
-          <span aria-hidden>📊</span>
+          <ChartColumn className="h-4 w-4 text-slate-500" aria-hidden />
           <span>売上原価集計(自動)</span>
         </h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -234,7 +235,7 @@ export default async function EditProjectPage({
       {/* === 関連見積 === */}
       <section className="panel-pad mb-4">
         <h2 className="panel-title">
-          <span aria-hidden>📝</span>
+          <FileText className="h-4 w-4 text-slate-500" aria-hidden />
           <span>関連見積書</span>
         </h2>
         {!estimates || estimates.length === 0 ? (
@@ -272,7 +273,7 @@ export default async function EditProjectPage({
       {/* === 関連請求 === */}
       <section className="panel-pad mb-5">
         <h2 className="panel-title">
-          <span aria-hidden>🧾</span>
+          <Receipt className="h-4 w-4 text-slate-500" aria-hidden />
           <span>関連請求書</span>
         </h2>
         {!invoices || invoices.length === 0 ? (
@@ -311,7 +312,7 @@ export default async function EditProjectPage({
       {/* === 編集フォーム === */}
       <section className="panel-pad">
         <h2 className="panel-title">
-          <span aria-hidden>⚙️</span>
+          <Settings className="h-4 w-4 text-slate-500" aria-hidden />
           <span>案件の編集</span>
         </h2>
         <ProjectForm
