@@ -222,3 +222,52 @@ export async function saveEstimatePrintSettings(input: unknown): Promise<SavePri
   revalidatePath(`/pc/estimates/${v.estimateId}/document`);
   return { ok: true };
 }
+
+// =========================================================================
+// 契約の記録(契約書 → 受注)
+// =========================================================================
+
+const RecordContractSchema = z.object({
+  estimateId: z.string().uuid(),
+  contractDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "契約日を入れてください。"),
+  paymentTerms: z.string().trim().min(1, "支払条件を入れてください。").max(100, "支払条件は 100 文字までです。"),
+});
+
+export type RecordContractResult =
+  | { ok: true; projectId: string; projectCreated: boolean }
+  | { ok: false; error: string };
+
+/**
+ * 契約を記録して、見積を「受注」にする。
+ * 見積・案件(無ければ作る / あれば請負金額と工期を合わせる)・監査ログは、DB の関数 record_estimate_contract が 1 トランザクションで行う。
+ * 何度実行しても案件は 1 件のまま。
+ */
+export async function recordEstimateContract(input: unknown): Promise<RecordContractResult> {
+  const session = await requireSession();
+  if (!canUseEstimates(session.role)) return { ok: false, error: "契約を記録する権限がありません。" };
+  const parsed = RecordContractSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "入力が正しくありません。" };
+  const v = parsed.data;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("record_estimate_contract", {
+    p_estimate_id: v.estimateId,
+    p_contract_date: v.contractDate,
+    p_payment_terms: v.paymentTerms,
+  });
+  if (error) {
+    console.error(JSON.stringify({ event: "estimate.contract_failed", tenant_id: session.tenantId, user_id: session.userId, estimate_id: v.estimateId, code: error.code, message: error.message }));
+    return {
+      ok: false,
+      error: KNOWN_DB_ERRORS.includes(error.code ?? "")
+        ? `${error.message}。何も変更されていません。`
+        : "契約を記録できませんでした。何も変更されていません。もう一度お試しください。",
+    };
+  }
+  const result = z.object({ project_id: z.string().uuid(), project_created: z.boolean() }).safeParse(data);
+  revalidatePath("/pc/estimates");
+  revalidatePath(`/pc/estimates/${v.estimateId}`);
+  revalidatePath("/pc/projects");
+  if (!result.success) return { ok: false, error: "契約は記録されましたが、結果を読み取れませんでした。画面を読み込み直してください。" };
+  return { ok: true, projectId: result.data.project_id, projectCreated: result.data.project_created };
+}

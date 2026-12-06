@@ -71,6 +71,12 @@ export default async function EstimateDocumentPage({
               PDF(お客様向け)
             </a>
             <PrintButton label={internal ? "社内用を印刷" : "この表示を印刷"} />
+            <Link
+              href={`/pc/estimates/${id}/contract`}
+              className="rounded-md bg-emerald-700 px-3 py-2 text-[12px] font-bold text-white hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+            >
+              {doc.status === "accepted" ? "契約書を見る" : "この見積書から契約書を作る"}
+            </Link>
           </div>
         </header>
 
