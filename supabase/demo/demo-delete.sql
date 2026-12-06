@@ -21,6 +21,9 @@ delete from public.customers where id::text like 'de000000-%';
 delete from public.cost_items where id::text like 'de000000-%'
   or (tenant_id = '00000000-0000-0000-0000-000000000001' and code in ('PEX-20', 'RV-20'));
 delete from public.cost_item_imports where tenant_id = '00000000-0000-0000-0000-000000000001' and file_name = 'genka-sample.csv';
+-- 事務のテスト用アカウントは、デモの間だけ取り込んだメンバー(管理部の方)の名前・所属にしている。元のテスト用の名前に戻す
+update public.profiles set display_name = '佐藤 花子', department_id = null
+ where id = '75439812-0ac8-4f3a-a522-57590403604c';
 delete from public.profiles where id::text like 'de000000-%';
 delete from auth.users where id::text like 'de000000-%';
 delete from public.org_departments where id::text like 'de000000-%';

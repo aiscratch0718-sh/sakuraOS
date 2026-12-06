@@ -311,7 +311,7 @@ export function ProjectsListClient({
               <thead className="bg-slate-50 text-[11px] text-slate-600">
                 <tr>
                   <Th>ステータス</Th>
-                  <Th>案件名</Th>
+                  <Th className="min-w-[200px]">案件名</Th>
                   <Th>案件責任者</Th>
                   <Th>元請け</Th>
                   <Th>工期</Th>
@@ -474,9 +474,9 @@ export function ProjectsListClient({
   );
 }
 
-function Th({ children, right }: { children: React.ReactNode; right?: boolean }) {
+function Th({ children, right, className }: { children: React.ReactNode; right?: boolean; className?: string }) {
   return (
-    <th scope="col" className={`whitespace-nowrap px-2 py-2 font-bold ${right ? "text-right" : "text-left"}`}>
+    <th scope="col" className={`whitespace-nowrap px-2 py-2 font-bold ${right ? "text-right" : "text-left"} ${className ?? ""}`}>
       {children}
     </th>
   );

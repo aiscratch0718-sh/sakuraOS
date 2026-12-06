@@ -31,15 +31,32 @@ export const field = (page, text, tag = "input") => page.locator("label", { hasT
  */
 export const PREP = () => {
   try { localStorage.setItem("sakura-os:schedule-board-howto:v1", "1"); } catch {}
-  const hide = () => {
+  // 動画・体験版にだけ映さないもの(本物の画面ではそのまま出る)
+  //  - ホームの「時給が未設定のメンバーが N 名」の注意(取り込んだメンバーに時給が無いため)
+  //  - 開発用のテストの客先・案件(「テスト顧客株式会社」「テスト現場(練習用)」)の行・選択肢
+  const HIDE_ROWS_WITH = ["テスト現場", "テスト顧客"];
+  const sweep = () => {
+    for (const el of document.querySelectorAll('p[role="note"]')) {
+      if (el.textContent.includes("時給が未設定")) el.style.display = "none";
+    }
+    for (const el of document.querySelectorAll("tr, li, option, a")) {
+      if (el.style.display === "none") continue;
+      const text = el.textContent;
+      if (text.length > 300 || el.querySelector("tr, li")) continue; // 一覧全体などの大きな塊は隠さない
+      if (HIDE_ROWS_WITH.some((t) => text.includes(t))) el.style.display = "none";
+    }
+  };
+  const start = () => {
     if (document.getElementById("__demo_prep")) return;
     const style = document.createElement("style");
     style.id = "__demo_prep";
     style.textContent = "nextjs-portal{display:none!important}";
     document.documentElement.appendChild(style);
+    sweep();
+    new MutationObserver(sweep).observe(document.documentElement, { childList: true, subtree: true });
   };
-  if (document.readyState === "loading") addEventListener("DOMContentLoaded", hide);
-  else hide();
+  if (document.readyState === "loading") addEventListener("DOMContentLoaded", start);
+  else start();
 };
 
 /**
