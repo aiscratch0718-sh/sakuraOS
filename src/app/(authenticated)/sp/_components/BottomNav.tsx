@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ClipboardCheck, ClipboardPen, Home, Monitor, UserRound, type LucideIcon } from "lucide-react";
 
 type NavItem = {
   href: string;
   label: string;
-  icon: string;
+  /** 線のアイコン(絵文字は使わない。パソコン版のメニューとそろえる) */
+  icon: LucideIcon;
   match: (pathname: string) => boolean;
   show?: (role: string) => boolean;
 };
@@ -15,33 +17,33 @@ const ITEMS: NavItem[] = [
   {
     href: "/sp/home",
     label: "ホーム",
-    icon: "🏠",
+    icon: Home,
     match: (p) => p === "/sp/home",
   },
   {
     href: "/sp/report3/new",
     label: "日報",
-    icon: "📝",
+    icon: ClipboardPen,
     match: (p) => p.startsWith("/sp/report3"),
   },
   {
     href: "/sp/approvals",
     label: "承認",
-    icon: "✓",
+    icon: ClipboardCheck,
     match: (p) => p.startsWith("/sp/approvals"),
     show: (role) => ["leader", "office", "ceo", "system"].includes(role),
   },
   {
     href: "/pc/home",
     label: "PCへ",
-    icon: "🖥️",
+    icon: Monitor,
     match: () => false,
     show: (role) => role === "system",
   },
   {
     href: "/sp/profile",
     label: "プロフィール",
-    icon: "👤",
+    icon: UserRound,
     match: (p) => p.startsWith("/sp/profile"),
   },
 ];
@@ -62,19 +64,19 @@ export function BottomNav({ role }: { role: string }) {
       <ul className={`grid ${cols} max-w-md mx-auto`}>
         {visible.map((item) => {
           const active = item.match(pathname);
+          const Icon = item.icon;
           return (
             <li key={item.href}>
               <Link
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={`flex flex-col items-center justify-center py-2 text-[10px] font-bold transition-colors ${
                   active
                     ? "text-blue"
                     : "text-ink-3 hover:text-ink-2"
                 }`}
               >
-                <span aria-hidden className="text-[18px] leading-none mb-0.5">
-                  {item.icon}
-                </span>
+                <Icon aria-hidden className="mb-0.5 h-5 w-5" strokeWidth={2} />
                 <span>{item.label}</span>
               </Link>
             </li>

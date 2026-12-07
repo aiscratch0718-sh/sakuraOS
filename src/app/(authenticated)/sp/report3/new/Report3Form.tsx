@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { Camera } from "lucide-react";
 import { submitReport3 } from "@/features/report3/actions/submit";
 import { createClient } from "@/lib/supabase/client";
 import type { Report3Result } from "@/features/report3/schemas";
@@ -63,7 +64,8 @@ export function Report3Form({
 
   useEffect(() => {
     if (state.ok) {
-      router.push("/sp/home");
+      // 出した内容をその場で確かめられるよう、日報の画面へ進む(前は何も出さずにホームへ戻っていた)
+      router.push(state.reportId ? `/sp/report3/${state.reportId}?submitted=1` : "/sp/home");
       router.refresh();
     }
   }, [state, router]);
@@ -305,7 +307,7 @@ export function Report3Form({
         合計: {totalHours} 時間
         {totalHours > 8 && (
           <div className="text-[11px] mt-1 font-medium">
-            ⚠ 8時間を超えています(現場リーダー承認が必要になります)
+            8時間を超えています(現場リーダー承認が必要になります)
           </div>
         )}
       </div>
@@ -416,7 +418,7 @@ function PhotoGpsField({
 
       {row.photo_url ? (
         <div className="flex items-center gap-2 p-2 bg-teal-bg/40 border border-teal/30 rounded-btn">
-          <span className="text-teal text-[16px]" aria-hidden>📷</span>
+          <Camera aria-hidden className="h-4 w-4 text-teal" />
           <div className="flex-1 min-w-0">
             <div className="text-[11px] font-bold text-teal">添付済み</div>
             {row.photo_lat !== "" && row.photo_lng !== "" && (
@@ -448,7 +450,14 @@ function PhotoGpsField({
           disabled={row.isUploading}
           className="w-full py-2 border-2 border-dashed border-line rounded-btn text-[11px] font-bold text-ink-2 hover:border-blue hover:text-blue transition-colors disabled:opacity-50"
         >
-          {row.isUploading ? "アップロード中..." : "📷 写真を撮る / 選ぶ"}
+          {row.isUploading ? (
+            "アップロード中..."
+          ) : (
+            <span className="inline-flex items-center justify-center gap-1.5">
+              <Camera aria-hidden className="h-4 w-4" />
+              写真を撮る / 選ぶ
+            </span>
+          )}
         </button>
       )}
 

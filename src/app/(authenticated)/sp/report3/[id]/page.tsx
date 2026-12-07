@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CircleCheck } from "lucide-react";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/server/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -10,10 +11,14 @@ export const dynamic = "force-dynamic";
 
 export default async function Report3DetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ submitted?: string }>;
 }) {
   const { id } = await params;
+  /** 日報を出した直後に、入力の画面から来たとき */
+  const justSubmitted = (await searchParams).submitted === "1";
   const session = await requireSession();
   const supabase = await createClient();
 
@@ -71,6 +76,20 @@ export default async function Report3DetailPage({
       >
         ← ホームへ戻る
       </Link>
+
+      {justSubmitted && !isRejected && (
+        <div role="status" className="panel-pad mb-3 flex items-start gap-3 border-emerald-200 bg-emerald-50">
+          <CircleCheck aria-hidden className="mt-0.5 h-6 w-6 flex-shrink-0 text-emerald-600" />
+          <div>
+            <div className="text-[14px] font-extrabold text-emerald-800">日報を提出しました</div>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-emerald-900">
+              {needsApproval
+                ? "作業時間が 8 時間を超えているので、現場リーダーの承認待ちに入りました。"
+                : "事務所に届きました。"}
+            </p>
+          </div>
+        </div>
+      )}
 
       {isRejected && (
         <div className="panel-pad mb-3 bg-red-bg/50 border-red/30">
@@ -173,7 +192,7 @@ export default async function Report3DetailPage({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 mt-1 text-[11px] text-blue underline font-bold"
                   >
-                    📍 GPS: {r.photo_lat.toFixed(5)}, {r.photo_lng.toFixed(5)}
+                    GPS: {r.photo_lat.toFixed(5)}, {r.photo_lng.toFixed(5)}
                   </a>
                 )}
               </div>
@@ -208,7 +227,7 @@ export default async function Report3DetailPage({
       {needsApproval && canManage && (
         <div className="mt-4 panel-pad bg-amber-bg/40 border-amber/30">
           <div className="text-[12px] text-amber font-bold mb-2">
-            ⚠ この日報は承認待ちです
+            この日報は承認待ちです
           </div>
           <div className="space-y-2">
             <ApproveButton entryId={entry.id} />

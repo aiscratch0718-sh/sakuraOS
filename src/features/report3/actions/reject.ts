@@ -39,50 +39,23 @@ export async function rejectReport3(
 
   const supabase = await createClient();
 
-  const { data: existing, error: fetchError } = await supabase
-    .from("report3_entries")
-    .select("id, tenant_id, approved_at, user_id")
-    .eq("id", parsed.data.entryId)
-    .single();
-
-  if (fetchError || !existing) {
-    return { ok: false, error: "対象の日報が見つかりません。" };
-  }
-
-  if (existing.tenant_id !== session.tenantId) {
-    return { ok: false, error: "他テナントの日報は差戻せません。" };
-  }
-
-  if (existing.approved_at) {
-    return {
-      ok: false,
-      error: "既に承認済みの日報は差戻せません。承認を取り消してから操作してください。",
-    };
-  }
-
-  const now = new Date().toISOString();
-
-  const { error: updateError } = await supabase
-    .from("report3_entries")
-    .update({
-      rejected_at: now,
-      rejected_by: session.userId,
-      rejection_reason: parsed.data.reason,
-    })
-    .eq("id", parsed.data.entryId);
-
-  if (updateError) {
+  // 差戻しの書き込みと監査ログは、DB の関数 1 つで行う(0027)。理由は approve.ts と同じ
+  const { error } = await supabase.rpc("reject_report3_entry", {
+    p_entry_id: parsed.data.entryId,
+    p_reason: parsed.data.reason,
+  });
+  if (error) {
+    if (error.code === "42501") return { ok: false, error: "差戻し権限がありません。" };
+    if (error.code === "P0002") return { ok: false, error: "対象の日報が見つかりません。" };
+    if (error.code === "P0001") {
+      return {
+        ok: false,
+        error: "既に承認済みの日報は差戻せません。承認を取り消してから操作してください。",
+      };
+    }
+    console.error("[rejectReport3]", error.code, error.message);
     return { ok: false, error: "差戻しの保存に失敗しました。" };
   }
-
-  await supabase.from("audit_log").insert({
-    tenant_id: session.tenantId,
-    actor_id: session.userId,
-    action: "report3.rejected",
-    target_type: "report3_entry",
-    target_id: parsed.data.entryId,
-    diff: { rejected_at: now, reason: parsed.data.reason },
-  });
 
   revalidatePath("/pc/home");
   revalidatePath("/pc/approvals");
