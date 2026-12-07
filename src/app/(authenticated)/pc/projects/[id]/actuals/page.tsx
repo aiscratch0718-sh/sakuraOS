@@ -67,7 +67,7 @@ export default async function ProjectActualsPage({ params }: { params: Promise<{
           {data.schemaMissing ? (
             <p role="alert" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
               <CircleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
-              予実を保存する場所が、まだデータベースに用意されていません(migration 0021・0022 が未適用)。適用されるまで使えません。
+              予実を保存する場所が、まだデータベースに用意されていません(migration 0021・0022・0024 のどれかが未適用)。適用されるまで使えません。
             </p>
           ) : (
             <>

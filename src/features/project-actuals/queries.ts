@@ -6,7 +6,7 @@ import "server-only";
  * - tenant_id で絞る(読めるのは 事務 / 管理者 / system だけ。RLS・DB の関数でも同じ制限)
  * - 問い合わせは 6 本(案件・実行予算の版・残りの見込み・発生済みの集計・追加工事の台帳 を並列 → 実行予算の明細)
  * - 発生済みの原価は DB の関数 project_actual_costs が 1 回でまとめて返す
- * - migration 0021 / 0022 がまだ適用されていない環境では、画面にその旨を出せるように schemaMissing を返す
+ * - migration 0021 / 0022 / 0024 がまだ適用されていない環境では、画面にその旨を出せるように schemaMissing を返す
  */
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -29,6 +29,8 @@ export type ProjectActualsPage = {
   } | null;
   facts: ActualFacts;
   remaining: Record<BudgetCategory, { yen: number; note: string }>;
+  /** 残りの見込みを保存した時点の「完成時の予想」(完工の比較の「施工中の見込み」)。まだ無ければ null */
+  savedForecast: Record<BudgetCategory, number | null>;
   /** 残りの見込みを最後に保存した日時(まだ無ければ null) */
   forecastUpdatedAt: string | null;
   /** 追加工事・仕様変更の台帳のまとめ(台帳の表がまだ無い環境では null) */
@@ -38,7 +40,7 @@ export type ProjectActualsPage = {
 
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
 const isMissingSchema = (error: { code?: string; message?: string } | null) =>
-  !!error && (error.code === "42P01" || error.code === "42883" || error.code === "PGRST205" || error.code === "PGRST202" || /does not exist|Could not find/.test(error.message ?? ""));
+  !!error && (error.code === "42P01" || error.code === "42703" || error.code === "42883" || error.code === "PGRST205" || error.code === "PGRST202" || /does not exist|Could not find/.test(error.message ?? ""));
 const isCategory = (v: unknown): v is BudgetCategory => (BUDGET_CATEGORIES as readonly string[]).includes(v as string);
 
 const n = z.coerce.number().finite().catch(0);
@@ -80,7 +82,7 @@ export async function loadProjectActualsPage(session: SessionContext, projectId:
       .eq("project_id", projectId)
       .eq("tenant_id", tenantId)
       .order("version", { ascending: false }),
-    supabase.from("project_cost_forecasts").select("category, remaining_yen, note, updated_at").eq("project_id", projectId).eq("tenant_id", tenantId),
+    supabase.from("project_cost_forecasts").select("category, remaining_yen, forecast_yen, note, updated_at").eq("project_id", projectId).eq("tenant_id", tenantId),
     supabase.rpc("project_actual_costs", { p_project_id: projectId }),
     loadProjectChangeOrders(supabase, tenantId, projectId),
   ]);
@@ -96,9 +98,10 @@ export async function loadProjectActualsPage(session: SessionContext, projectId:
     contractYen: p.contract_amount_cents === null ? null : Math.round(Number(p.contract_amount_cents) / 100),
   };
   const emptyRemaining = Object.fromEntries(BUDGET_CATEGORIES.map((c) => [c, { yen: 0, note: "" }])) as ProjectActualsPage["remaining"];
+  const savedForecast = Object.fromEntries(BUDGET_CATEGORIES.map((c) => [c, null])) as ProjectActualsPage["savedForecast"];
 
   if (isMissingSchema(budgetsRes.error) || isMissingSchema(forecastRes.error) || isMissingSchema(factsRes.error)) {
-    return { project, budget: null, facts: EMPTY_FACTS, remaining: emptyRemaining, forecastUpdatedAt: null, changes: null, schemaMissing: true };
+    return { project, budget: null, facts: EMPTY_FACTS, remaining: emptyRemaining, savedForecast, forecastUpdatedAt: null, changes: null, schemaMissing: true };
   }
   if (budgetsRes.error) throw new Error(`実行予算の読み込みに失敗しました: ${budgetsRes.error.message}`);
   if (forecastRes.error) throw new Error(`残りの見込みの読み込みに失敗しました: ${forecastRes.error.message}`);
@@ -123,6 +126,7 @@ export async function loadProjectActualsPage(session: SessionContext, projectId:
   for (const r of forecastRes.data ?? []) {
     if (!isCategory(r.category)) continue;
     remaining[r.category] = { yen: Math.round(Number(r.remaining_yen)), note: (r.note as string | null) ?? "" };
+    savedForecast[r.category] = r.forecast_yen === null || r.forecast_yen === undefined ? null : Math.round(Number(r.forecast_yen));
     const at = r.updated_at as string | null;
     if (at && (!forecastUpdatedAt || at > forecastUpdatedAt)) forecastUpdatedAt = at;
   }
@@ -164,5 +168,5 @@ export async function loadProjectActualsPage(session: SessionContext, projectId:
   }
 
   const changes = changeRows === null ? null : summarizeChangeOrders(changeRows);
-  return { project, budget, facts, remaining, forecastUpdatedAt, changes, schemaMissing: false };
+  return { project, budget, facts, remaining, savedForecast, forecastUpdatedAt, changes, schemaMissing: false };
 }
