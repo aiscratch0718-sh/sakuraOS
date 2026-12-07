@@ -104,6 +104,12 @@
   .card .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px}
   .card .chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;color:var(--ink2)}
 
+  /* ---- スマホの画面の体験版(縦長の写真)。build-tutorial-sp.mjs が meta.phone を付ける ---- */
+  body.phone main{grid-template-columns:auto minmax(300px,520px);justify-content:center;gap:36px}
+  body.phone .stage{width:min(390px,calc((100vh - 190px) / 2));min-width:270px;border:10px solid #111827;border-radius:34px}
+  body.phone .stage img{aspect-ratio:auto}
+  @media (max-width:760px){body.phone main{grid-template-columns:1fr;justify-items:center}}
+
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -175,6 +181,27 @@ const TUTORIAL = /*__TUTORIAL_DATA__*/null;
     return;
   }
   const { chapters, steps } = TUTORIAL;
+  // 体験版ごとの見出し(無ければ、このファイルに書いてあるパソコン版の文のまま)
+  const meta = TUTORIAL.meta || {};
+  const phone = !!meta.phone;
+  if (phone) document.body.classList.add("phone");
+  if (meta.docTitle) document.title = meta.docTitle;
+  if (meta.headerTitle) document.querySelector("header h1").textContent = meta.headerTitle;
+  const startCard = document.querySelector("#start .card");
+  if (meta.kicker) startCard.querySelector(".kicker").textContent = meta.kicker;
+  if (meta.coverTitle) $("start-title").innerHTML = meta.coverTitle;
+  if (meta.coverLead) startCard.querySelector("p").innerHTML = meta.coverLead;
+  if (meta.endTitle) $("end-title").innerHTML = meta.endTitle;
+  if (meta.endBody) {
+    const endCard = document.querySelector("#end .card");
+    endCard.querySelectorAll(":scope > p:not(.note)").forEach((p) => p.remove());
+    const before = endCard.querySelector("p.note");
+    for (const line of meta.endBody) {
+      const p = document.createElement("p");
+      p.textContent = line;
+      endCard.insertBefore(p, before);
+    }
+  }
   const firstOf = chapters.map((_, c) => steps.findIndex((s) => s.chapter === c));
   let i = 0;
 
@@ -235,7 +262,13 @@ const TUTORIAL = /*__TUTORIAL_DATA__*/null;
       mk.className = "mk";
       mk.textContent = String(k + 1);
       mk.setAttribute("aria-hidden", "true");
-      Object.assign(mk.style, { left: `${n.x * 100}%`, top: `${n.y * 100}%` });
+      if (phone) {
+        // 縦長の写真は幅が狭く、番号が項目名に重なるので、枠の左の余白に、枠の高さの中ほどで出す
+        const top = n.h < 0.12 ? n.y + n.h / 2 : n.y + 0.03;
+        Object.assign(mk.style, { left: `${Math.max(4.5, n.x * 100 - 4.5)}%`, top: `${top * 100}%`, transform: "translate(-50%,-50%)" });
+      } else {
+        Object.assign(mk.style, { left: `${n.x * 100}%`, top: `${n.y * 100}%` });
+      }
       $("shade").append(area, mk);
       const li = document.createElement("li");
       li.tabIndex = 0;
@@ -269,17 +302,23 @@ const TUTORIAL = /*__TUTORIAL_DATA__*/null;
       // 横に出すと「画面の見方」の番号に重なるときは、上に出す
       const rightHits = (s.notes || []).some((n) =>
         n.x < s.box.x + s.box.w + 0.11 && n.x + 0.02 > s.box.x + s.box.w && Math.abs(n.y - cy) < 0.06);
-      if (s.box.w < 0.35 && s.box.x + s.box.w < 0.85 && !rightHits) {
+      // 縦長(スマホ)の写真は幅が狭いので、横に出せるのは押す所が端から離れているときだけ
+      const sideMax = phone ? 0.55 : 0.85;
+      const leftOk = !phone || s.box.x > 0.45;
+      if (s.box.w < 0.35 && s.box.x + s.box.w < sideMax && !rightHits) {
         tag.classList.add("right");
         tag.style.left = `${(s.box.x + s.box.w) * 100}%`;
         tag.style.top = `${cy * 100}%`;
-      } else if (s.box.w < 0.35 && !rightHits) {
+      } else if (s.box.w < 0.35 && !rightHits && leftOk) {
         tag.classList.add("left");
         tag.style.left = `${s.box.x * 100}%`;
         tag.style.top = `${cy * 100}%`;
       } else {
-        tag.style.left = `${Math.min(92, Math.max(8, cx * 100))}%`;
-        if (s.box.y < 0.09) { tag.classList.add("below"); tag.style.top = `${(s.box.y + s.box.h) * 100}%`; }
+        tag.style.left = `${Math.min(phone ? 80 : 92, Math.max(phone ? 20 : 8, cx * 100))}%`;
+        // スマホ: すぐ上に「画面の見方」の枠があるときは、隠さないよう下に出す
+        const aboveHits = phone && s.box.y + s.box.h < 0.92 && (s.notes || []).some((n) =>
+          n.y + n.h > s.box.y - 0.1 && n.y < s.box.y);
+        if (s.box.y < 0.09 || aboveHits) { tag.classList.add("below"); tag.style.top = `${(s.box.y + s.box.h) * 100}%`; }
         else tag.style.top = `${s.box.y * 100}%`;
       }
       // 指のしるし: 押す所の右下寄りを指して、押す動きをくり返す
