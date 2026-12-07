@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChartColumn, ClipboardList, FileText, HardHat, Receipt, Settings } from "lucide-react";
+import { Calculator, ChartColumn, ClipboardList, FileText, HardHat, Receipt, Settings } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/server/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -163,6 +163,23 @@ export default async function EditProjectPage({
             }
           />
         </dl>
+      </section>
+
+      {/* === 実行予算(見積の積算を引き継いで作る。中身は別の画面) === */}
+      <section className="panel-pad mb-4">
+        <h2 className="panel-title">
+          <Calculator className="h-4 w-4 text-slate-500" aria-hidden />
+          <span>実行予算</span>
+        </h2>
+        <div className="flex flex-wrap items-center gap-3 text-[12px]">
+          <Link
+            href={`/pc/projects/${id}/budget`}
+            className="rounded-md bg-[#1a3a6a] px-3 py-2 text-[12px] font-bold text-white hover:bg-[#13304f] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          >
+            実行予算を開く
+          </Link>
+          <span className="text-ink-2">受注した見積の積算を引き継いで、見積時と並べて見直し、版として確定します。</span>
+        </div>
       </section>
 
       {/* === 工事概況サマリ === */}
