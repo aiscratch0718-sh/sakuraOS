@@ -48,12 +48,20 @@ export default async function ProjectActualsPage({ params }: { params: Promise<{
                 {project.customerName ? `・${project.customerName}` : ""}
               </p>
             </div>
-            <Link
-              href={`/pc/projects/${id}/budget`}
-              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-bold text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              実行予算を開く
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/pc/projects/${id}/changes`}
+                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-bold text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                追加工事の台帳を開く
+              </Link>
+              <Link
+                href={`/pc/projects/${id}/budget`}
+                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-bold text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                実行予算を開く
+              </Link>
+            </div>
           </header>
 
           {data.schemaMissing ? (
@@ -88,6 +96,7 @@ export default async function ProjectActualsPage({ params }: { params: Promise<{
                 labor={labor}
                 initialRemaining={data.remaining}
                 forecastUpdatedAt={data.forecastUpdatedAt}
+                changes={data.changes}
               />
             </>
           )}

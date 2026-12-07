@@ -6,8 +6,10 @@
  * - 発生済みは読むだけ(日報・仕入の請求・領収書から集めた数字)。ここで入れるのは「残りの見込み」とメモだけ
  * - 完成時の予想と粗利は、入力に合わせてその場で計算して見せる(保存するのは残りの見込みとメモ)
  * - 予算との差は色だけでなく、+ / − の文字でも示す
+ * - 追加工事の台帳で「合意済み」になった追加請求額は、売上に足して粗利を出す(協議中・未定の分は足さない)
  */
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { saveProjectForecast } from "@/features/project-actuals/actions";
@@ -19,6 +21,7 @@ import {
   type LaborActual,
 } from "@/features/project-actuals/calc";
 import { BUDGET_CATEGORIES, BUDGET_CATEGORY_LABEL, signedYen, type BudgetCategory } from "@/features/project-budgets/calc";
+import type { ChangeOrderSummary } from "@/features/project-change-orders/calc";
 
 const yen = (n: number) => `¥${Math.round(n).toLocaleString("ja-JP")}`;
 const n0 = (n: number | null) => (n === null ? "—" : Math.round(n).toLocaleString("ja-JP"));
@@ -43,6 +46,7 @@ export function ActualsEditor({
   labor,
   initialRemaining,
   forecastUpdatedAt,
+  changes,
 }: {
   projectId: string;
   contractYen: number;
@@ -51,6 +55,8 @@ export function ActualsEditor({
   labor: LaborActual;
   initialRemaining: Remaining;
   forecastUpdatedAt: string | null;
+  /** 追加工事・仕様変更の台帳のまとめ(台帳がまだ使えない環境では null) */
+  changes: ChangeOrderSummary | null;
 }) {
   const router = useRouter();
   const [remaining, setRemaining] = useState<Remaining>(initialRemaining);
@@ -69,15 +75,19 @@ export function ActualsEditor({
     }),
     [labor.yen, facts],
   );
+  /** 売上の見込み = 受注金額 + 合意済みの追加請求 */
+  const agreedYen = changes?.agreedBillingYen ?? 0;
+  const saleYen = contractYen + agreedYen;
+  const openChanges = changes ? changes.pendingCount + changes.undecidedCount : 0;
   const totals = useMemo(
     () =>
       calcActuals({
-        contractYen,
+        contractYen: saleYen,
         budget: budget?.byCategory ?? null,
         actual,
         remaining: Object.fromEntries(BUDGET_CATEGORIES.map((c) => [c, remaining[c].yen])) as Record<BudgetCategory, number>,
       }),
-    [contractYen, budget, actual, remaining],
+    [saleYen, budget, actual, remaining],
   );
 
   /** 発生済みの数字が、何から集まったか(費目の名前の下に小さく出す) */
@@ -165,7 +175,17 @@ export function ActualsEditor({
 
       {/* ---------- 上の 4 つの数字 ---------- */}
       <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Figure label="受注金額(税抜)" value={yen(contractYen)} sub={budget ? `実行予算 第 ${budget.version} 版 ${yen(t.budgetYen ?? 0)}` : "実行予算はまだありません"} />
+        <Figure
+          label={agreedYen > 0 ? "売上の見込み(税抜)" : "受注金額(税抜)"}
+          value={yen(saleYen)}
+          sub={
+            agreedYen > 0
+              ? `受注 ${yen(contractYen)} + 合意済みの追加 ${yen(agreedYen)}`
+              : budget
+                ? `実行予算 第 ${budget.version} 版 ${yen(t.budgetYen ?? 0)}`
+                : "実行予算はまだありません"
+          }
+        />
         <Figure
           label="発生済みの原価"
           value={yen(t.actualYen)}
@@ -185,6 +205,31 @@ export function ActualsEditor({
           strong
         />
       </dl>
+
+      {/* ---------- 追加工事・仕様変更(台帳のまとめ) ---------- */}
+      {changes && changes.count > 0 && (
+        <p
+          role="note"
+          className={`flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] ${
+            changes.undecidedCount > 0 ? "border-rose-300 bg-rose-50 text-rose-900" : "border-slate-200 bg-white text-slate-800"
+          }`}
+        >
+          <CircleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
+          <span>
+            <strong>追加工事・仕様変更 {changes.count} 件</strong>(追加原価 {yen(changes.costYen)})。合意済みの追加請求 {yen(agreedYen)} は、売上に足しています。
+            {openChanges > 0 && (
+              <>
+                {" "}
+                まだ合意していない分が {openChanges} 件あり{changes.undecidedCount > 0 ? `(うち請求額が未定 ${changes.undecidedCount} 件)` : ""}、売上には足していません。
+              </>
+            )}{" "}
+            追加原価は、これから発生する分を「残りの見込み」に入れてください(発生した分は、自動で「発生済み」に入ります)。
+            <Link href={`/pc/projects/${projectId}/changes`} className="ml-1 font-bold underline">
+              台帳を開く
+            </Link>
+          </span>
+        </p>
+      )}
 
       {/* ---------- 費目ごとの予実 ---------- */}
       <section aria-labelledby="actuals-table-title" className="rounded-lg border border-slate-200 bg-white">

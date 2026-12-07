@@ -4,7 +4,7 @@ import "server-only";
  * 施工中の予実の画面のための読み込み。
  *
  * - tenant_id で絞る(読めるのは 事務 / 管理者 / system だけ。RLS・DB の関数でも同じ制限)
- * - 問い合わせは 5 本(案件・実行予算の版・残りの見込み・発生済みの集計 を並列 → 実行予算の明細)
+ * - 問い合わせは 6 本(案件・実行予算の版・残りの見込み・発生済みの集計・追加工事の台帳 を並列 → 実行予算の明細)
  * - 発生済みの原価は DB の関数 project_actual_costs が 1 回でまとめて返す
  * - migration 0021 / 0022 がまだ適用されていない環境では、画面にその旨を出せるように schemaMissing を返す
  */
@@ -12,6 +12,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { SessionContext } from "@/server/auth/session";
 import { BUDGET_CATEGORIES, calcBudget, type BudgetCategory, type BudgetLine } from "@/features/project-budgets/calc";
+import { summarizeChangeOrders, type ChangeOrderSummary } from "@/features/project-change-orders/calc";
+import { loadProjectChangeOrders } from "@/features/project-change-orders/queries";
 import { averageLaborRate, type ActualFacts } from "./calc";
 
 export type ProjectActualsPage = {
@@ -29,6 +31,8 @@ export type ProjectActualsPage = {
   remaining: Record<BudgetCategory, { yen: number; note: string }>;
   /** 残りの見込みを最後に保存した日時(まだ無ければ null) */
   forecastUpdatedAt: string | null;
+  /** 追加工事・仕様変更の台帳のまとめ(台帳の表がまだ無い環境では null) */
+  changes: ChangeOrderSummary | null;
   schemaMissing: boolean;
 };
 
@@ -68,7 +72,7 @@ export async function loadProjectActualsPage(session: SessionContext, projectId:
   const supabase = await createClient();
   const tenantId = session.tenantId;
 
-  const [projectRes, budgetsRes, forecastRes, factsRes] = await Promise.all([
+  const [projectRes, budgetsRes, forecastRes, factsRes, changeRows] = await Promise.all([
     supabase.from("projects").select("id, name, contract_amount_cents, customers(name)").eq("id", projectId).eq("tenant_id", tenantId).maybeSingle(),
     supabase
       .from("project_budgets")
@@ -78,6 +82,7 @@ export async function loadProjectActualsPage(session: SessionContext, projectId:
       .order("version", { ascending: false }),
     supabase.from("project_cost_forecasts").select("category, remaining_yen, note, updated_at").eq("project_id", projectId).eq("tenant_id", tenantId),
     supabase.rpc("project_actual_costs", { p_project_id: projectId }),
+    loadProjectChangeOrders(supabase, tenantId, projectId),
   ]);
   if (projectRes.error) throw new Error(`案件の読み込みに失敗しました: ${projectRes.error.message}`);
   const p = projectRes.data;
@@ -93,7 +98,7 @@ export async function loadProjectActualsPage(session: SessionContext, projectId:
   const emptyRemaining = Object.fromEntries(BUDGET_CATEGORIES.map((c) => [c, { yen: 0, note: "" }])) as ProjectActualsPage["remaining"];
 
   if (isMissingSchema(budgetsRes.error) || isMissingSchema(forecastRes.error) || isMissingSchema(factsRes.error)) {
-    return { project, budget: null, facts: EMPTY_FACTS, remaining: emptyRemaining, forecastUpdatedAt: null, schemaMissing: true };
+    return { project, budget: null, facts: EMPTY_FACTS, remaining: emptyRemaining, forecastUpdatedAt: null, changes: null, schemaMissing: true };
   }
   if (budgetsRes.error) throw new Error(`実行予算の読み込みに失敗しました: ${budgetsRes.error.message}`);
   if (forecastRes.error) throw new Error(`残りの見込みの読み込みに失敗しました: ${forecastRes.error.message}`);
@@ -158,5 +163,6 @@ export async function loadProjectActualsPage(session: SessionContext, projectId:
     };
   }
 
-  return { project, budget, facts, remaining, forecastUpdatedAt, schemaMissing: false };
+  const changes = changeRows === null ? null : summarizeChangeOrders(changeRows);
+  return { project, budget, facts, remaining, forecastUpdatedAt, changes, schemaMissing: false };
 }
