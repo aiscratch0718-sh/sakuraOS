@@ -12,7 +12,7 @@ import { Report3InputSchema, type Report3Result } from "../schemas";
  * 以下 5 系統の更新を 1 トランザクション内で実行する:
  *   1. report3_entries
  *   2. report3_rows(GPS / 写真URL を含む)
- *   3. project_cost_aggregates(時給 × 時間で人件費を加算)
+ *   3. project_cost_aggregates(行を入れた時点で、DB のトリガーが日報から数え直す。migration 0025)
  *   4. user_career_totals(累計時間 / 提出回数 / 最終提出日)
  *   5. gamification_events(提出ボーナス +10 XP)
  * + idempotency_log と audit_log への書き込みも RPC 内で完結。
