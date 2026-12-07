@@ -1,11 +1,15 @@
 /**
- * 提案資料(PDF)を作る: 「予実原価管理 機能のご紹介」(さくら株式会社様あて)。
+ * 提案資料(PDF)を作る: 「工事ごとのもうけが、工事の途中で見えるようになります」(さくら株式会社様あて)。
  *
  *   node tools/demo/build-proposal.mjs                 … 本物の画面を撮って、PDF を作る(データは変えない。見るだけ)
  *   node tools/demo/build-proposal.mjs --render-only   … 前回の写真で PDF だけ作り直す(文面を直したとき用)
  *
- * - 構成は、見積 → 受注 → 施工 → 完工 の 4 段階(さくら様からいただいた要望の流れ)に合わせる
- * - 画面の写真は、デモの案件(架空)だけを撮る。左のメニュー(ログインしている人の名前が出る)は写さない
+ * 作り方の決まり(2026-12-08 畠中様「わかりづらかった。もっとわかりやすく」を受けて作り直し):
+ * - 1 ページに言うことは 1 つ。見出しは「何ができるか」を文で書く
+ * - ふだんの言葉で書く(粗利 = もうけ、実行予算 = この工事で使うお金の計画)。専門の言葉は、初めて出る所で言い換える
+ * - 画面は、全体を小さく載せず、見てほしい所だけを大きく切り出す。写真の上に番号を打ち、横の説明と対応させる
+ * - 数字の動きは、画面の写真ではなく図(棒)で見せる
+ * - 画面の写真は、デモの案件(架空)だけ。左のメニューと、担当者の名前(本物の社員の名前)は写さない
  * - 出力: tools/demo/out/sakura-os-yojitsu-teian.pdf(と、同じ内容の .html)。リポジトリには入れない
  * - 前提は build-tutorial.mjs と同じ(開発サーバー・クイックログイン・デモデータ。demo-completed-project.sql まで流してあること)
  */
@@ -16,41 +20,88 @@ import { BASE, OUT, PREP, signIn } from "./demo-lib.mjs";
 
 const RENDER_ONLY = process.argv.includes("--render-only");
 const SHOTS = join(OUT, "proposal-shots");
+const META = join(SHOTS, "meta.json");
 const P_ACTIVE = "de000000-0000-4000-8002-000000000005"; // 多賀城工場 プロセス配管工事(工事中)
 const P_DONE = "de000000-0000-4000-8002-000000000002"; // 杜の子保育園 給水管更新工事(完工)
 const E_DONE = "de000000-0000-4000-8003-000000000002"; // その見積
 
-// 撮る画面の大きさ。左のメニュー(幅 192)は切り落とす
-const VIEW = { width: 1300, height: 780 };
-const SIDEBAR = 192;
+// 縦に長い画面にして、スクロールなしで切り出す
+const VIEW = { width: 1230, height: 2400 };
+const SIDEBAR = 192; // 左のメニューの幅
 
-/** 撮る画面: [名前, パス, 上に合わせる場所(無ければ画面の先頭)] */
+/**
+ * 撮る所。
+ *   region: 切り出す範囲を決める目印(これらを全部含む四角 + pad)
+ *   wide:   横は、画面の本文の幅いっぱいにする(表や、横に並んだ数字の箱)
+ *   marks:  写真の上に番号を打つ所(順に 1, 2, 3…)
+ */
+const t = (page, text) => page.getByText(text).first();
 const SCREENS = [
-  ["estimate", `/pc/estimates/${E_DONE}`, null],
-  ["budget", `/pc/projects/${P_DONE}/budget`, "dl"],
-  ["actuals", `/pc/projects/${P_ACTIVE}/actuals`, "dl"],
-  ["changes", `/pc/projects/${P_ACTIVE}/changes`, "dl"],
-  ["completion", `/pc/projects/${P_DONE}/completion`, "dl"],
-  ["completion-table", `/pc/projects/${P_DONE}/completion`, "#four-point-title"],
+  {
+    name: "estimate",
+    path: `/pc/estimates/${E_DONE}`,
+    width: 1400, // 狭いと、粗利の欄が明細の下に回ってしまう
+    pad: 22,
+    region: (p) => [t(p, "この見積で受注すると"), t(p, "税込合計"), t(p, /原価に平均/)],
+    marks: (p) => [t(p, "粗利(利益額)"), t(p, "目標粗利率"), t(p, "この見積で受注すると").locator("xpath=ancestor::*[.//table][1]").getByText("見積額").first()],
+  },
+  {
+    name: "budget",
+    path: `/pc/projects/${P_DONE}/budget`,
+    wide: true,
+    pad: 14,
+    region: (p) => [t(p, "受注金額(税抜)"), t(p, "配管工(手元)")],
+    marks: (p) => [t(p, "見積時と実行予算の比較"), [t(p, /段取りを見直して/), "above"], t(p, "予算上の粗利")],
+  },
+  {
+    name: "actuals",
+    path: `/pc/projects/${P_ACTIVE}/actuals`,
+    wide: true,
+    pad: 6,
+    region: (p) => [t(p, "費目ごとの予実と、完成時の予想"), t(p, "予算の残りを入れる"), p.getByRole("row", { name: /^原価合計/ }).first()],
+    marks: (p) => [[p.getByRole("columnheader", { name: "発生済み" }).getByText("発生済み"), "above"], [p.getByRole("columnheader", { name: "残りの見込み" }).getByText("残りの見込み"), "above"], [p.getByRole("columnheader", { name: "予算との差" }).getByText("予算との差"), "above"]],
+  },
+  {
+    name: "changes",
+    path: `/pc/projects/${P_ACTIVE}/changes`,
+    wide: true,
+    pad: 7,
+    region: (p) => [t(p, /^合意済みの追加請求/).locator("xpath=ancestor::dl[1]"), p.getByRole("row", { name: /^合計/ }).first()],
+    marks: (p) => [[p.getByRole("columnheader", { name: "追加原価" }).getByText("追加原価"), "above"], [p.getByRole("cell").getByText("未定", { exact: true }).first(), "right"], t(p, /^合意済みの追加請求/)],
+  },
+  {
+    name: "completion",
+    path: `/pc/projects/${P_DONE}/completion`,
+    wide: true,
+    pad: 14,
+    region: (p) => [p.locator("dl").first(), t(p, /粗利率 = 粗利 ÷ 売上/)],
+    marks: (p) => [p.locator("#margin-flow-title"), t(p, /前の段階から [−-]3\.9/), t(p, "実績粗利率")],
+  },
+  {
+    name: "gap",
+    path: `/pc/projects/${P_DONE}/completion`,
+    wide: true,
+    pad: 14,
+    region: (p) => [p.locator("#gap-title"), t(p, /既設管の撤去に手間がかかり/)],
+    marks: (p) => [p.locator("#gap-title"), p.getByRole("heading", { name: "振り返りのメモ" })],
+  },
 ];
 
 async function capture() {
   mkdirSync(SHOTS, { recursive: true });
+  const meta = {};
   const browser = await chromium.launch({ channel: "msedge", headless: true });
-  const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 1.5, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
+  const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 2, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
   await context.addInitScript(PREP);
   const page = await context.newPage();
-  page.setDefaultTimeout(60_000);
+  page.setDefaultTimeout(30_000);
   try {
     await signIn(page, "事務");
-    for (const [name, path, anchor] of SCREENS) {
-      await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
-      if (anchor) {
-        await page.locator(anchor).first().evaluate((el) => {
-          const top = el.getBoundingClientRect().top + scrollY - 16;
-          scrollTo(0, Math.max(0, top));
-        });
-      }
+    for (const s of SCREENS) {
+      const vw = s.width ?? VIEW.width;
+      await page.setViewportSize({ width: vw, height: VIEW.height });
+      await page.goto(`${BASE}${s.path}`, { waitUntil: "networkidle" });
+      await page.evaluate(() => scrollTo(0, 0));
       // 担当者の名前(本物の社員の名前)は写さない
       await page.evaluate(() => {
         for (const label of document.querySelectorAll("label")) {
@@ -61,261 +112,369 @@ async function capture() {
       });
       await page.mouse.move(-10, -10);
       await page.waitForTimeout(500);
-      await page.screenshot({ path: join(SHOTS, `${name}.png`), clip: { x: SIDEBAR, y: 0, width: VIEW.width - SIDEBAR, height: VIEW.height } });
-      console.log(`撮りました: ${name}`);
+
+      const boxes = [];
+      for (const [i, loc] of s.region(page).entries()) {
+        const b = await loc.boundingBox({ timeout: 8000 }).catch(() => null);
+        if (!b) throw new Error(`${s.name}: 切り出す目印 ${i + 1} が見つかりません`);
+        boxes.push(b);
+      }
+      let x0 = Math.min(...boxes.map((b) => b.x));
+      let x1 = Math.max(...boxes.map((b) => b.x + b.width));
+      const y0 = Math.min(...boxes.map((b) => b.y)) - s.pad;
+      const y1 = Math.max(...boxes.map((b) => b.y + b.height)) + s.pad;
+      if (s.wide) {
+        // 本文の幅いっぱい(左のメニューは除く。右の余白は、左と同じだけ取る)
+        const gutter = Math.max(0, x0 - SIDEBAR);
+        x1 = vw - gutter;
+      }
+      const clip = { x: Math.max(0, x0 - s.pad), y: Math.max(0, y0), width: x1 - x0 + s.pad * 2, height: y1 - y0 };
+      const marks = [];
+      for (const [i, m] of s.marks(page).entries()) {
+        const [loc, at] = Array.isArray(m) ? m : [m, "left"];
+        const b = await loc.boundingBox({ timeout: 8000 }).catch(() => null);
+        if (!b) throw new Error(`${s.name}: 番号 ${i + 1} を打つ所が見つかりません`);
+        const yy = at === "above" ? b.y : b.y + b.height / 2;
+        const bx = at === "right" ? b.x + b.width + 42 : b.x;
+        marks.push({ x: (bx - clip.x) / clip.width, y: (yy - clip.y) / clip.height, at });
+      }
+      await page.screenshot({ path: join(SHOTS, `${s.name}.png`), clip });
+      meta[s.name] = { w: Math.round(clip.width), h: Math.round(clip.height), marks };
+      console.log(`撮りました: ${s.name}(${meta[s.name].w} × ${meta[s.name].h})`);
     }
+    writeFileSync(META, JSON.stringify(meta, null, 1));
   } finally {
     await context.close();
     await browser.close();
   }
 }
 
-// ====================== 文面 ======================
+// ====================== 部品 ======================
 
-const STAGES = [
-  ["①", "見積"],
-  ["②", "受注"],
-  ["③", "施工"],
-  ["④", "完工"],
-];
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const yen = (n) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("ja-JP")} 円`;
 const img = (name) => `data:image/png;base64,${readFileSync(join(SHOTS, `${name}.png`)).toString("base64")}`;
-const FOOT_NOTE = "画面の案件名・取引先・金額は、すべて架空のデモ用のものです。";
+const FOOT_NOTE = "画面と数字は、すべて架空のデモ用の工事のものです。";
+const STAGES = ["見積", "受注", "施工中", "完工"];
 
-function frame(body, { pageNo, plain = false } = {}) {
-  return `<section class="slide${plain ? " plain" : ""}">${body}${
-    plain ? "" : `<footer><span>さくら株式会社様　SAKURA OS 予実原価管理</span><span>${FOOT_NOTE}</span><span>${pageNo}</span></footer>`
+let pageNo = 0;
+function frame(body, { plain = false, stage = null } = {}) {
+  pageNo += 1;
+  const steps =
+    stage === null
+      ? ""
+      : `<ol class="crumbs" aria-label="いまの場面">${STAGES.map((s, i) => `<li class="${i === stage ? "now" : ""}">${i + 1}　${s}</li>`).join("")}</ol>`;
+  return `<section class="slide${plain ? " plain" : ""}">${steps}${body}${
+    plain ? "" : `<footer><span>SAKURA OS 工事ごとの原価と粗利の管理</span><span>${FOOT_NOTE}</span><span>${pageNo}</span></footer>`
   }</section>`;
 }
+const head = (kicker, title, lead) =>
+  `<header><p class="kicker">${esc(kicker)}</p><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}</header>`;
 
-/** 画面の写真 + 番号つきの説明のページ */
-function screenSlide({ pageNo, stage, title, shot, points, note }) {
-  const [mark, name] = STAGES[stage];
-  return frame(
-    `<header><span class="tag">${mark}　${name}</span><h2>${esc(title)}</h2></header>
-     <div class="cols">
-       <figure><img src="${img(shot)}" alt=""></figure>
-       <ol class="points">${points.map(([h, t], i) => `<li><b class="num">${i + 1}</b><div><h3>${esc(h)}</h3><p>${esc(t)}</p></div></li>`).join("")}</ol>
-     </div>
-     ${note ? `<p class="aside">${esc(note)}</p>` : ""}`,
-    { pageNo },
-  );
+/** 画面の写真(見てほしい所だけ)+ 番号つきの説明 */
+function shotSlide({ meta, stage, kicker, title, lead, shot, points, caption, tip }) {
+  const m = meta[shot];
+  const wide = m.w / m.h > 1.3;
+  const pins = m.marks
+    .slice(0, points.length)
+    .map((k, i) => `<b class="pin ${k.at ?? "left"}" style="left:${(k.x * 100).toFixed(2)}%;top:${(k.y * 100).toFixed(2)}%">${i + 1}</b>`)
+    .join("");
+  const list = `<ol class="points ${wide ? "row" : "col"}">${points
+    .map(([h, d], i) => `<li><b class="num">${i + 1}</b><div><h3>${esc(h)}</h3><p>${esc(d)}</p></div></li>`)
+    .join("")}</ol>`;
+  // 写真は、枠に収まる大きさで、できるだけ大きく
+  const maxW = wide ? 1180 : 600;
+  const maxH = wide ? 384 : 452;
+  const k = Math.min(maxW / m.w, maxH / m.h);
+  const fig = `<figure class="shot" style="width:${Math.round(m.w * k)}px"><div class="shot-in"><img src="${img(shot)}" alt="">${pins}</div>${
+    caption ? `<figcaption>${esc(caption)}</figcaption>` : ""
+  }</figure>`;
+  return frame(`${head(kicker, title, lead)}<div class="${wide ? "stack" : "side"}">${fig}${list}</div>${tip && !wide ? `<p class="foot-msg">${esc(tip)}</p>` : ""}`, { stage });
 }
 
-function slides() {
+// ====================== 文面 ======================
+
+function slides(meta) {
+  pageNo = 0;
   const out = [];
-  let n = 1;
 
   // 1. 表紙
   out.push(
     frame(
       `<div class="cover">
          <p class="to">さくら株式会社 御中</p>
-         <h1>SAKURA OS<br>予実原価管理 機能のご紹介</h1>
-         <div class="flow">${STAGES.map(([m, s]) => `<span>${m}　${s}</span>`).join('<i>→</i>')}</div>
-         <p class="lead">見積から完工まで、工事ごとの原価と粗利を、ひとつながりで見られるようにしました。</p>
+         <p class="what">SAKURA OS　工事ごとの原価と粗利の管理(予実原価管理)のご紹介</p>
+         <h1>工事ごとの「もうけ」が、<br>工事の途中で見えるようになります</h1>
+         <p class="lead">見積のときから、工事が終わるまで。<br>1 つの工事の原価と粗利を、同じ画面の流れで追いかけられます。</p>
          <p class="from">2026 年 12 月　株式会社 AIscratch</p>
-         <p class="small">${FOOT_NOTE}画面は現時点のもので、ご相談のうえ変更できます。</p>
        </div>`,
       { plain: true },
     ),
   );
 
-  // 2. ご要望と対応
-  n += 1;
-  const req = [
-    ["①", "見積", "予定原価・予定粗利の算出", "材料は原価表から、人工は単価 × 数量で積み上げ、原価と粗利をその場で表示", "done", "外注費の欄 / 費目ごとの目標粗利率 / 工種ごとの過去の実績"],
-    ["②", "受注", "実行予算の策定", "見積の積算を引き継いで実行予算を作成。見積時の数字と並べ、変えた理由を残し、版として確定", "done", "—"],
-    ["③", "施工", "実績原価の集計・予実管理", "日報・仕入の請求・領収書から発生済みを自動で集計。残りの見込みを足して、完成時の予想原価・粗利を表示", "done", "協力会社ごとの発注額・支払済み・支払予定"],
-    ["③", "施工", "追加工事・仕様変更の管理", "1 行に追加原価と追加請求額を並べる台帳。請求額が未定の行を目立たせ、合意済みの分を売上に反映", "done", "—"],
-    ["④", "完工", "最終原価・実績粗利の確定と比較", "最終原価を確定し、見積時・実行予算・施工中の見込み・実績の 4 時点を比較。粗利率の動きと、差が出た費目を表示", "done", "次の見積に使う実績を選ぶ"],
+  // 2. 何が変わるか
+  const change = [
+    ["工事が終わって請求書がそろうまで、もうかったかどうか分からない", "工事の途中で、「このままいくと、いくら残るか」が分かる"],
+    ["追加工事の金額が決まらないまま進み、請求がもれることがある", "追加でかかるお金と、もらうお金を並べて残す。決まっていない行は赤く残る"],
+    ["見積が合っていたのか、あとから確かめる材料がない", "見積のときと実際を並べて、どこでズレたかを数字で振り返れる"],
   ];
   out.push(
     frame(
-      `<header><span class="tag">ご要望</span><h2>いただいたご要望と、今回できるようになったこと</h2></header>
-       <table class="req">
-         <thead><tr><th>段階</th><th>ご要望</th><th>SAKURA OS でできること</th><th>これから対応するもの</th></tr></thead>
-         <tbody>${req
-           .map(([m, s, want, can, , later]) => `<tr><th><span class="tag sm">${m}　${s}</span></th><td class="want">${esc(want)}</td><td><span class="ok">対応済み</span>${esc(can)}</td><td class="later">${esc(later)}</td></tr>`)
-           .join("")}</tbody>
-       </table>
-       <p class="aside">「これから対応するもの」は、工種の分け方や協力会社の一覧など、さくら様に教えていただきたいことが決まりしだい進めます(最後のページにまとめています)。</p>`,
-      { pageNo: n },
+      `${head("この資料でお伝えすること", "いただいたご要望に、3 つの形でお応えします", "「工事ごとの原価と粗利を、見積から完工まで追いたい」というご要望をもとに作りました。")}
+       <div class="change">
+         <div class="change-head"><span>よくあるお困りごと</span><i></i><span>SAKURA OS では</span></div>
+         ${change
+           .map(
+             ([a, b], i) =>
+               `<div class="change-row"><div class="before"><b>${i + 1}</b><p>${esc(a)}</p></div><i class="arrow">→</i><div class="after"><p>${esc(b)}</p></div></div>`,
+           )
+           .join("")}
+       </div>
+       <p class="foot-msg">現場の入力は増えません。いつもの日報と、仕入先からの請求書・領収書の登録だけで、原価が自動で集まります。</p>`,
     ),
   );
 
-  // 3. 全体像
-  n += 1;
+  // 3. 全体の流れ
   const flow = [
-    ["①", "見積", "予定原価・予定粗利", "材料・人工・経費を積み上げて、原価と粗利を出す", "20.1%", "見積時の粗利率"],
-    ["②", "受注", "実行予算", "見積の積算を引き継ぎ、受注後に見直した数字を、理由と一緒に残す", "22.7%", "予算上の粗利率"],
-    ["③", "施工", "予実・完成時の予想", "発生済み + 残りの見込みで、完成時の粗利を工事の途中で見る", "22.3%", "施工中の予想粗利率"],
-    ["④", "完工", "最終原価・実績粗利", "4 つの時点を並べて、どこで差が出たかを振り返る", "18.4%", "実績の粗利率"],
+    ["見積", "いくらで出せば、<br>いくら残る?", "材料・人工・経費を積み上げると、原価と粗利がその場で出ます。"],
+    ["受注", "この工事は、<br>いくらで仕上げる?", "見積をもとに、工事で使うお金の計画(実行予算)を決めます。"],
+    ["施工中", "このままいくと、<br>いくら残りそう?", "使ったお金は自動で集まります。残りの見込みを足すと、完成時の粗利が分かります。"],
+    ["完工", "結局いくら残った?<br>どこでズレた?", "見積・予算・途中の見込み・実績を並べて、振り返ります。"],
   ];
   out.push(
     frame(
-      `<header><span class="tag">全体像</span><h2>4 つの段階で、1 つの工事の原価と粗利を追いかけます</h2></header>
-       <div class="stages">${flow
-         .map(([m, s, h, t, v, vl]) => `<div class="stage"><span class="tag sm">${m}　${s}</span><h3>${esc(h)}</h3><p>${esc(t)}</p><strong>${v}</strong><small>${esc(vl)}</small></div>`)
-         .join('<i>→</i>')}</div>
-       <p class="aside">数字は、デモの工事「杜の子保育園 給水管更新工事」(架空)のものです。実行予算で人工を見直して粗利率が上がり、施工の後半に労務費と外注費が増えて、実績では下がったことが読み取れます。</p>
-       <div class="callout"><b>現場の入力は増えません。</b>労務費は現場の日報から、材料費・外注費は仕入の請求から、経費は領収書から自動で集まります。原価のために、同じことをもう一度入力する必要はありません。</div>`,
-      { pageNo: n },
+      `${head("全体の流れ", "1 つの工事を、4 つの場面で追いかけます", "場面ごとに、知りたいことが変わります。SAKURA OS は、それぞれの問いに 1 つの画面で答えます。")}
+       <div class="flow">${flow
+         .map(
+           ([s, q, d], i) =>
+             `<div class="flow-card"><span class="flow-no">${i + 1}</span><h3>${s}</h3><p class="q">${q}</p><p class="d">${esc(d)}</p></div>`,
+         )
+         .join('<i class="flow-arrow">→</i>')}</div>
+       <dl class="words">
+         <div><dt>原価</dt><dd>その工事にかかったお金(人工・材料・外注・経費)</dd></div>
+         <div><dt>粗利(あらり)</dt><dd>売上 − 原価。その工事の「もうけ」</dd></div>
+         <div><dt>実行予算</dt><dd>受注したあとに決める、「この工事で使うお金」の計画</dd></div>
+         <div><dt>予実(よじつ)</dt><dd>予算と実績を比べること</dd></div>
+       </dl>`,
     ),
   );
 
-  // 4. 見積
-  n += 1;
+  // 4. 例: 1 つの工事で見ると
+  const pts = [
+    ["見積のとき", 20.1, 153840, null, ""],
+    ["実行予算", 22.7, 173840, "+2.6", "段取りを見直して、人工を 1 人工減らした"],
+    ["施工中の見込み", 22.3, 183580, "−0.4", "追加工事が出た(60,000 円の請求で合意)"],
+    ["実績", 18.4, 152080, "−3.9", "撤去に手間がかかり、労務費と外注費が増えた"],
+  ];
   out.push(
-    screenSlide({
-      pageNo: n,
+    frame(
+      `${head("たとえば、この工事では", "「どの場面で、もうけが減ったか」が、ひと目で分かります", "デモの工事「杜の子保育園 給水管更新工事」(受注 764,580 円)の、粗利率(売上のうち、もうけの割合)の動きです。")}
+       <div class="margin-chart">${pts
+         .map(
+           ([name, pct, profit, delta, why], i) =>
+             `${
+               i === 0
+                 ? ""
+                 : `<div class="mc-gap"><span class="chip ${delta.startsWith("+") ? "up" : "down"}">${delta} ポイント</span><p>${esc(why)}</p><i>→</i></div>`
+             }<div class="mc-col${i === 3 ? " last" : ""}"><strong>${pct.toFixed(1)}<small>%</small></strong><div class="mc-bar" style="height:${Math.round(pct * 8)}px"></div><h3>${name}</h3><p>粗利 ${yen(profit)}</p></div>`,
+         )
+         .join("")}</div>
+       <p class="foot-msg">実行予算では上がった粗利率が、最後に 18.4% まで下がりました。原因は労務費と外注費。次の見積では、撤去の人工を多めに見る、と振り返れます。</p>`,
+    ),
+  );
+
+  // 5. 見積
+  out.push(
+    shotSlide({
+      meta,
       stage: 0,
-      title: "材料と人工を積み上げると、原価と粗利がその場で出ます",
+      kicker: "場面 1　見積",
+      title: "見積を作りながら、原価と粗利がその場で見えます",
+      lead: "材料は原価表から選び、人工と経費は「単価 × 数量」で足していくだけ。画面の右側に、もうけがいつも出ています。",
       shot: "estimate",
       points: [
-        ["材料は原価表から選ぶ", "仕入先の単価表(CSV)を取り込んだ原価表から、品目を選ぶだけです。仕入単価を手で打つ必要はありません。"],
-        ["人工・経費も同じ表に積む", "人工は 単価 × 数量、現場経費は 日数 × 単価で積み上げます。"],
-        ["原価と粗利を見ながら決める", "明細ごと・合計の原価と粗利率が出ます。目標の粗利率を入れておくと、目標まであといくらかも分かります。"],
-        ["原価はお客様に渡らない", "原価と粗利が出るのは、この画面だけです。見積書・契約書には載らず、この画面は印刷もできません。"],
+        ["この見積で受注したときの粗利", "金額と、売上に対する割合(粗利率)の両方が出ます。明細を直すたびに、すぐ変わります。"],
+        ["目標の粗利率を入れておける", "目標に届いているか、あといくら足りないかが分かります。"],
+        ["原価と粗利の内訳は、社内だけ", "材料・人工・経費ごとの原価と粗利が見えるのは、この画面だけです。お渡しする見積書・契約書には載りません。"],
       ],
+      tip: "「この値段で出して、いくら残るか」を、見積を出す前に確かめられます。",
     }),
   );
 
-  // 5. 受注
-  n += 1;
+  // 6. 受注
   out.push(
-    screenSlide({
-      pageNo: n,
+    shotSlide({
+      meta,
       stage: 1,
-      title: "見積の積算を引き継いで、実行予算にします",
+      kicker: "場面 2　受注",
+      title: "受注したら、見積をそのまま引き継いで「実行予算」にします",
+      lead: "実行予算は、この工事で使うお金の計画です。見積の明細がそのまま入るので、打ち直しはありません。",
       shot: "budget",
       points: [
-        ["打ち直しはありません", "受注した見積の明細(材料・人工・経費)を、そのまま実行予算に引き継ぎます。"],
-        ["見積時と実行予算を並べる", "見積時の数字は残したまま、横に実行予算を作ります。費目ごとの差額も出ます。"],
-        ["変えた所と理由が残る", "人工の見直しや仕入単価の改定など、変えた行に理由を一言残せます。"],
-        ["版として確定する", "「第 1 版」として確定します。確定した版は変えられず、見直すときは次の版を作るので、前の版と比べられます。"],
+        ["見積のときの数字と、横に並ぶ", "見積の数字は残したまま、となりに実行予算を作ります。どこを変えたかが一目で分かります。"],
+        ["変えた所には、理由を残す", "「段取りを見直して 1 人工減らす」のように、ひとこと書いておけます。"],
+        ["予算どおりなら、いくら残るか", "実行予算での粗利と粗利率が出ます。確定した予算は、あとから書き換えられません。"],
       ],
+      tip: "実行予算が、このあとの「使いすぎていないか」を見るものさしになります。",
     }),
   );
 
-  // 6. 施工: 予実
-  n += 1;
-  out.push(
-    screenSlide({
-      pageNo: n,
-      stage: 2,
-      title: "発生済みと残りの見込みを足して、完成時の粗利を今見ます",
-      shot: "actuals",
-      points: [
-        ["発生済みは自動で集まる", "労務費は日報の作業時間から、材料費・外注費・リース代は仕入の請求から、経費は領収書から集計します。"],
-        ["入れるのは「残りの見込み」だけ", "担当の方が、費目ごとに、これから掛かりそうな金額を入れます。"],
-        ["完成時の粗利が、途中で分かる", "発生済み + 残りの見込みで、完成時の予想原価と予想粗利を出します。"],
-        ["予算を超えそうな費目が分かる", "実行予算との差を、色と + − の文字で示します。工事の途中で手を打てます。"],
-      ],
-      note: "時給が登録されていない方の労務費は、実行予算の労務単価の平均で概算し、画面に「概算」と表示します。",
-    }),
-  );
-
-  // 7. 施工: 追加工事
-  n += 1;
-  out.push(
-    screenSlide({
-      pageNo: n,
-      stage: 2,
-      title: "追加工事・仕様変更は、追加原価と追加請求額を対で残します",
-      shot: "changes",
-      points: [
-        ["1 行に、原価と請求を並べる", "追加でかかる原価と、追加で請求する額を 1 行に並べ、差額を出します。"],
-        ["請求もれに気づける", "請求額がまだ決まっていない行は、赤と「未定」の文字で残ります。件数は画面の上にも出ます。"],
-        ["元請けとの合意状況を残す", "協議中 / 合意済み / 請求しない(自社負担)を選び、誰といつ話したかをメモに残せます。"],
-        ["合意した分は売上に入る", "合意済みの追加請求は、予実と完工の比較で、売上に足して粗利を出します。"],
-      ],
-    }),
-  );
-
-  // 8. 完工: 粗利率の動き
-  n += 1;
-  out.push(
-    screenSlide({
-      pageNo: n,
-      stage: 3,
-      title: "最終原価を確定し、粗利率がどの段階で動いたかを見ます",
-      shot: "completion",
-      points: [
-        ["最終原価と実績粗利を確定", "工事が終わったら、最終原価を確定します。売上は、受注金額に合意済みの追加請求を足した額です。"],
-        ["4 つの時点の粗利率を並べる", "見積時 → 実行予算 → 施工中の見込み → 実績 を横に並べ、前の段階から何ポイント動いたかを出します。"],
-        ["確定した数字は動かない", "確定のあとに日報や請求が増えても、確定した数字は変わりません。増えたときは、画面でお知らせします。"],
-      ],
-    }),
-  );
-
-  // 9. 完工: 4 時点の表
-  n += 1;
-  out.push(
-    screenSlide({
-      pageNo: n,
-      stage: 3,
-      title: "費目ごとに 4 つの時点を並べ、差が出た所を拾います",
-      shot: "completion-table",
-      points: [
-        ["費目ごとの 4 時点の比較", "労務費・外注費・材料費・諸経費ごとに、見積時・実行予算・施工中の見込み・実績を 1 つの表に並べます。"],
-        ["差が出た所が、大きい順に出る", "実績と実行予算の差を費目ごとに出し、差の大きい順に並べます。"],
-        ["振り返りを残す", "どこで差が出たか、次の見積に生かすことを、メモとして残せます。"],
-      ],
-      note: "この工事では、労務費が予算を 45,000 円超え、予算に無かった外注費が 38,000 円かかったことが分かります。",
-    }),
-  );
-
-  // 10. 安心して使うために
-  n += 1;
-  const safe = [
-    ["原価を見られる人を限る", "原価・粗利の画面を開けるのは、事務と管理者の方だけです。現場の作業員の画面には出ません。"],
-    ["原価は紙に出ない", "原価を含む画面は印刷できません。お客様に渡す見積書・契約書には、原価と粗利は載りません。"],
-    ["変更の記録が残る", "実行予算の確定、見込みの保存、台帳の追加・修正・削除、最終原価の確定と取り消しは、誰がいつ行ったかを記録します。"],
-    ["2 回押しても、2 重にならない", "保存や確定を続けて押しても、同じ内容が 2 回入ることはありません。"],
-  ];
-  const source = [
-    ["労務費", "現場の日報(スマホ)", "作業時間 × 時給"],
-    ["外注費", "仕入の請求(協力会社)", "請求額"],
-    ["材料費", "仕入の請求(材料)", "請求額"],
-    ["諸経費", "仕入の請求(リース・雑費)、領収書", "請求額・領収額"],
-  ];
+  // 7. 施工中(考え方の図)
+  const A = { spent: 594450, rest: 1054050, total: 1648500, budget: 1451900, sale: 1930660, profit: 282160, pct: 14.6, budgetPct: 24.8 };
+  const W = 860; // 図の横幅(完成時の予想を、この幅にする)
+  const px = (v) => Math.round((v / A.total) * W);
   out.push(
     frame(
-      `<header><span class="tag">しくみ</span><h2>現場の入力は増やさず、原価は安全に扱います</h2></header>
-       <div class="two">
-         <div>
-           <h3 class="sub">原価は、ふだんの入力から自動で集まります</h3>
-           <table class="src"><thead><tr><th>費目</th><th>元になる入力</th><th>数え方</th></tr></thead>
-             <tbody>${source.map(([a, b, c]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join("")}</tbody></table>
-           <p class="aside left">差し戻された日報と、精算が却下された領収書は、原価に入りません。</p>
+      `${head("場面 3　施工中", "工事の途中で、「このままいくと、いくら残るか」が分かります", "使ったお金(自動で集まる)に、これから掛かりそうなお金(担当の方が入れる)を足すと、完成したときの原価が出ます。")}
+       <div class="forecast">
+         <div class="fc-row">
+           <span class="fc-label">完成時の予想</span>
+           <div class="fc-bar" style="width:${W}px">
+             <div class="spent" style="width:${px(A.spent)}px"><b>もう使ったお金</b><span>${yen(A.spent)}</span><small>自動で集まる</small></div>
+             <div class="rest"><b>これから掛かりそうなお金</b><span>${yen(A.rest)}</span><small>担当の方が入れる</small></div>
+           </div>
+           <span class="fc-total">${yen(A.total)}</span>
          </div>
-         <div>
-           <h3 class="sub">原価を安全に扱うための決まり</h3>
-           <ul class="safe">${safe.map(([h, t]) => `<li><b>${esc(h)}</b><span>${esc(t)}</span></li>`).join("")}</ul>
+         <div class="fc-row">
+           <span class="fc-label">実行予算</span>
+           <div class="fc-bar" style="width:${W}px"><div class="budget" style="width:${px(A.budget)}px"><span>${yen(A.budget)}</span></div><div class="over"></div></div>
+           <span class="fc-total over-text">予算より<br>${yen(A.total - A.budget)} 多い</span>
          </div>
-       </div>`,
-      { pageNo: n },
+       </div>
+       <div class="result">
+         <div><small>売上の見込み</small><b>${yen(A.sale)}</b></div><i>−</i>
+         <div><small>完成時の予想原価</small><b>${yen(A.total)}</b></div><i>=</i>
+         <div class="hot"><small>完成時の予想粗利</small><b>${yen(A.profit)}</b><em>粗利率 ${A.pct}%(予算では ${A.budgetPct}% のはずだった)</em></div>
+       </div>
+       <p class="foot-msg">工事が終わる前に「予算を超えそうだ」と気づけるので、手を打てます。数字は、デモの工事「多賀城工場 プロセス配管工事」のものです。</p>`,
+      { stage: 2 },
     ),
   );
 
-  // 11. これから
-  n += 1;
-  const later = [
-    ["見積の外注費の欄・費目ごとの目標粗利率", "見積の明細に外注費(協力会社への発注予定額)の欄を足し、費目ごとに目標の粗利率を入れられるようにします。", "協力会社の一覧"],
-    ["工種ごとの過去の実績を、次の見積に使う", "完工した工事の実績から「次の見積に使う」ものを選び、同じ工種の見積で参考に出します。", "工種の分け方"],
-    ["協力会社ごとの発注額・支払済み・支払予定", "外注費を協力会社ごとに並べ、発注額と支払いの状況を見られるようにします。", "協力会社の一覧"],
-    ["労務費を、概算ではなく実際の単価で", "いまは時給が登録されていない方が多く、労務費が概算になっています。", "人別の労務単価(時給)"],
+  // 8. 施工中(画面)
+  out.push(
+    shotSlide({
+      meta,
+      stage: 2,
+      kicker: "場面 3　施工中",
+      title: "入れるのは「残りの見込み」だけ。あとは自動で集まります",
+      lead: "費目(労務費・外注費・材料費・諸経費)ごとに、予算・使った分・完成時の予想が 1 行に並びます。",
+      shot: "actuals",
+      points: [
+        ["使った分は、自動で集まる", "労務費は現場の日報から、材料費・外注費は仕入先の請求から、経費は領収書から集まります。"],
+        ["入れるのは、ここだけ", "これから掛かりそうな金額を、費目ごとに入れます。"],
+        ["予算を超えそうな費目が分かる", "完成時の予想と、実行予算との差が出ます。超えそうな費目は、赤い字と「+」で分かります。"],
+      ],
+      tip: "現場の入力は増えません。事務の方が「残りの見込み」を入れるだけで、完成時の粗利が出ます。",
+    }),
+  );
+
+  // 9. 追加工事
+  out.push(
+    shotSlide({
+      meta,
+      stage: 2,
+      kicker: "場面 3　施工中(追加工事・仕様変更)",
+      title: "追加工事は、「かかるお金」と「もらうお金」を並べて残します",
+      lead: "追加工事や仕様変更が出たら、1 行ずつ台帳に残します。請求もれと、「やったのに金額が決まっていない」を防ぎます。",
+      shot: "changes",
+      points: [
+        ["かかるお金と、もらうお金が 1 行に", "追加でかかる原価と、追加で請求する額を並べ、差額を出します。"],
+        ["決まっていない行は、赤く残る", "請求額がまだ決まっていない行は「未定」と出て、画面の上にも件数が出ます。"],
+        ["合意できた分だけ、売上に足す", "元請けと合意できた追加請求は、施工中の予実と完工の比較で、売上に足されます。"],
+      ],
+      tip: "「追加でやった分を、ちゃんともらえているか」が、台帳を見れば分かります。",
+    }),
+  );
+
+  // 10. 完工(画面)
+  out.push(
+    shotSlide({
+      meta,
+      stage: 3,
+      kicker: "場面 4　完工",
+      title: "工事が終わったら、最終の原価と粗利を確定します",
+      lead: "確定すると、見積のとき・実行予算・施工中の見込み・実績の 4 つが、横に並びます。",
+      shot: "completion",
+      points: [
+        ["粗利率の動きが、横に並ぶ", "前の場面から何ポイント上がったか・下がったかが出ます。"],
+        ["どこで下がったかが分かる", "この工事は、最後の実績で 3.9 ポイント下がりました。"],
+        ["確定した数字は、動かない", "確定のあとに日報や請求が増えても、確定した数字は変わりません。増えたときは画面でお知らせします。"],
+      ],
+      tip: "見積のときに思っていたもうけと、実際のもうけを、同じ画面で比べられます。",
+    }),
+  );
+
+  // 11. 完工(費目ごとの図)
+  const cats = [
+    ["労務費", 450000, 495000, "撤去に手間がかかった"],
+    ["外注費", 0, 38000, "保温工事を外注に出した"],
+    ["材料費", 81240, 89500, "保温材・消耗品が増えた"],
+    ["諸経費", 59500, 50000, "予算より少なく済んだ"],
+  ];
+  const CW = 540;
+  const cpx = (v) => (v === 0 ? 0 : Math.max(3, Math.round((v / 495000) * CW)));
+  const gk = Math.min(1, 165 / meta.gap.h, 1180 / meta.gap.w);
+  out.push(
+    frame(
+      `${head("場面 4　完工", "「なぜ、もうけが減ったのか」を、費目ごとの数字で振り返れます", "実行予算と実績を、費目ごとに比べます。次の見積で直す所が分かります。")}
+       <div class="cats">
+         <div class="cats-legend"><span><i class="lg budget"></i>実行予算</span><span><i class="lg actual"></i>実績</span></div>
+         ${cats
+           .map(([name, b, a, why]) => {
+             const d = a - b;
+             return `<div class="cat"><h3>${name}</h3>
+               <div class="cat-bars">
+                 <div class="cb"><i class="budget" style="width:${cpx(b)}px"></i><span>${yen(b)}</span></div>
+                 <div class="cb"><i class="actual" style="width:${cpx(a)}px"></i><span><b>${yen(a)}</b></span></div>
+               </div>
+               <div class="cat-diff ${d > 0 ? "over" : "under"}"><b>${d > 0 ? "+" : "−"}${Math.abs(d).toLocaleString("ja-JP")} 円</b><small>${esc(why)}</small></div>
+             </div>`;
+           })
+           .join("")}
+       </div>
+       <figure class="mini" style="width:${Math.round(meta.gap.w * gk)}px"><img src="${img("gap")}" alt=""><figcaption>実際の画面。差が出た費目の一覧と、次の見積に生かすための振り返りのメモを残せます。</figcaption></figure>`,
+      { stage: 3 },
+    ),
+  );
+
+  // 12. 現場の手間は増えない
+  const src = [
+    ["現場の日報", "作業員の方がスマホで入れる、いつもの日報", "労務費", "作業時間 × 時給"],
+    ["仕入先・協力会社からの請求書", "事務の方が登録する、いつもの請求書", "材料費・外注費・リース代", "請求額"],
+    ["領収書", "現場で使った経費の領収書", "諸経費", "領収額"],
   ];
   out.push(
     frame(
-      `<header><span class="tag">これから</span><h2>これから対応するものと、教えていただきたいこと</h2></header>
-       <table class="req later-t">
-         <thead><tr><th>これから対応するもの</th><th>内容</th><th>教えていただきたいこと</th></tr></thead>
-         <tbody>${later.map(([a, b, c]) => `<tr><th class="l">${esc(a)}</th><td>${esc(b)}</td><td class="ask">${esc(c)}</td></tr>`).join("")}</tbody>
-       </table>
-       <div class="callout"><b>まずは、体験版でお試しください。</b>本物の画面を、手順に沿って押しながら見られる体験版(HTML ファイル)をご用意しています。見積から完工の比較まで、46 の手順でひととおり確かめられます。</div>`,
-      { pageNo: n },
+      `${head("しくみ", "原価のために、同じことをもう一度入力する必要はありません", "原価は、ふだんの仕事で入れているものから、自動で集まります。")}
+       <div class="src">
+         <div class="src-head"><span>ふだん入れているもの</span><span></span><span>原価のどこに入るか</span></div>
+         ${src
+           .map(
+             ([a, ad, b, bd]) =>
+               `<div class="src-row"><div class="src-in"><h3>${esc(a)}</h3><p>${esc(ad)}</p></div><i>→<small>自動</small></i><div class="src-out"><h3>${esc(b)}</h3><p>${esc(bd)}</p></div></div>`,
+           )
+           .join("")}
+       </div>
+       <ul class="safe">
+         <li><b>原価を見られる人を限る</b><span>原価と粗利の画面を開けるのは、事務と管理者の方だけです。</span></li>
+         <li><b>原価は紙に出ない</b><span>原価の画面は印刷できず、見積書・契約書にも載りません。</span></li>
+         <li><b>だれが、いつ変えたかが残る</b><span>予算の確定・見込みの保存・台帳の修正などを記録します。</span></li>
+       </ul>`,
+    ),
+  );
+
+  // 13. これから・お願い
+  const ask = [
+    ["協力会社の一覧", "外注費を協力会社ごとに並べ、発注額・支払済み・支払予定を見られるようにします。見積にも外注費の欄を足します。"],
+    ["工種の分け方", "完工した工事の実績を、同じ工種の次の見積で参考に出せるようにします。"],
+    ["人別の労務単価(時給)", "いまは時給が入っていない方が多く、労務費が概算になっています。入れていただくと、実際の金額で出ます。"],
+  ];
+  out.push(
+    frame(
+      `${head("これから", "次の 3 つを教えていただければ、さらに使いやすくできます", "ここまでの画面は、いますぐお使いいただけます。下の 3 つが決まりしだい、続きを進めます。")}
+       <ol class="ask">${ask.map(([h, d], i) => `<li><b>${i + 1}</b><div><h3>${esc(h)}</h3><p>${esc(d)}</p></div></li>`).join("")}</ol>
+       <div class="try"><h3>まずは、体験版でお試しください</h3><p>本物の画面を、光っている所を押しながら進める体験版(HTML ファイル 1 つ)をご用意しています。見積から完工の振り返りまで、15 分ほどでひととおり確かめられます。</p></div>`,
     ),
   );
   return out;
@@ -325,97 +484,168 @@ const CSS = `
 @page { size: 1280px 720px; margin: 0; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { background: #fff; }
-body { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Yu Gothic", "Meiryo", sans-serif; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.slide { position: relative; width: 1280px; height: 720px; padding: 34px 48px 44px; overflow: hidden; page-break-after: always; break-after: page; background: #fff; }
-.slide:last-child { page-break-after: auto; break-after: auto; }
-.slide.plain { background: #14294a; color: #fff; padding: 0; }
-header { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
-h2 { font-size: 25px; font-weight: 800; line-height: 1.3; }
-.tag { display: inline-block; white-space: nowrap; border-radius: 999px; background: #e3ecf8; color: #1a3a6a; font-weight: 800; font-size: 15px; padding: 7px 18px; }
-.tag.sm { font-size: 12px; padding: 4px 12px; }
-footer { position: absolute; left: 48px; right: 48px; bottom: 14px; display: flex; justify-content: space-between; gap: 16px; font-size: 10px; color: #64748b; }
-.cols { display: grid; grid-template-columns: 770px 1fr; gap: 30px; align-items: start; }
-figure { border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 18px rgba(15, 23, 42, .10); background: #f8fafc; }
-figure img { display: block; width: 100%; }
-.points { list-style: none; display: flex; flex-direction: column; gap: 17px; }
-.points li { display: flex; gap: 12px; }
-.num { flex: 0 0 30px; height: 30px; border-radius: 50%; background: #1a3a6a; color: #fff; font-size: 14px; display: flex; align-items: center; justify-content: center; }
-.points h3 { font-size: 16px; font-weight: 800; margin-bottom: 4px; }
-.points p { font-size: 12.5px; line-height: 1.65; color: #334155; }
-.aside { margin-top: 12px; font-size: 11.5px; line-height: 1.6; color: #475569; }
-.aside.left { margin-top: 10px; }
-.callout { margin-top: 18px; border: 1px solid #bcd0ea; background: #f1f6fd; border-radius: 10px; padding: 14px 18px; font-size: 13.5px; line-height: 1.7; color: #1e293b; }
-.callout b { color: #1a3a6a; margin-right: 6px; }
+body { font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.slide { position: relative; width: 1280px; height: 720px; padding: 40px 50px 46px; overflow: hidden; page-break-after: always; break-after: page; background: #fff; }
+.slide footer { position: absolute; left: 50px; right: 50px; bottom: 16px; display: flex; justify-content: space-between; font-size: 11px; color: #64748b; }
+header { margin-bottom: 16px; }
+.kicker { font-size: 14px; font-weight: 800; color: #1d4ed8; letter-spacing: .04em; margin-bottom: 6px; }
+h2 { font-size: 31px; font-weight: 800; line-height: 1.35; letter-spacing: .01em; }
+header .lead { margin-top: 8px; font-size: 16.5px; line-height: 1.65; color: #334155; max-width: 1100px; }
+.foot-msg { position: absolute; left: 50px; right: 50px; bottom: 52px; background: #eff6ff; border-left: 6px solid #1d4ed8; border-radius: 6px; padding: 13px 18px; font-size: 16px; line-height: 1.65; font-weight: 700; color: #1e3a8a; }
+
+/* いまの場面(右上) */
+.crumbs { position: absolute; right: 50px; top: 36px; display: flex; gap: 6px; list-style: none; }
+.crumbs li { font-size: 12px; font-weight: 800; color: #94a3b8; border: 1.5px solid #e2e8f0; border-radius: 999px; padding: 4px 12px; }
+.crumbs li.now { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+
 /* 表紙 */
-.cover { padding: 150px 96px 0; }
-.cover .to { font-size: 19px; color: #cbd8ee; margin-bottom: 14px; }
-.cover h1 { font-size: 46px; line-height: 1.3; font-weight: 800; letter-spacing: .01em; }
-.cover .flow { display: flex; align-items: center; gap: 14px; margin: 44px 0 18px; }
-.cover .flow span { border: 1px solid #5f7fb0; background: #20406f; border-radius: 10px; padding: 12px 30px; font-size: 18px; font-weight: 800; }
-.cover .flow i { font-style: normal; color: #9fb5d8; font-size: 20px; }
-.cover .lead { font-size: 16px; color: #e2e8f0; }
-.cover .from { position: absolute; left: 96px; bottom: 74px; font-size: 15px; color: #e2e8f0; }
-.cover .small { position: absolute; left: 96px; bottom: 40px; font-size: 11px; color: #9fb5d8; }
-/* 表 */
-table { width: 100%; border-collapse: collapse; }
-.req th, .req td { border-bottom: 1px solid #e2e8f0; padding: 12px 12px; text-align: left; vertical-align: top; font-size: 13px; line-height: 1.6; }
-.req thead th { background: #f1f5f9; font-size: 12px; color: #475569; font-weight: 800; padding: 9px 12px; }
-.req tbody th { width: 110px; font-weight: 400; }
-.req tbody th.l { width: 300px; font-weight: 800; font-size: 13.5px; }
-.req .want { width: 230px; font-weight: 800; }
-.req .later { width: 260px; color: #475569; font-size: 12px; }
-.req .ask { width: 220px; font-weight: 800; color: #1a3a6a; }
-.ok { display: inline-block; margin-right: 8px; border-radius: 4px; background: #dcf3e6; color: #0b6b3a; border: 1px solid #9fd8b8; font-size: 11px; font-weight: 800; padding: 1px 7px; }
-.later-t th, .later-t td { padding: 15px 12px; }
-/* 全体像 */
-.stages { display: flex; align-items: stretch; gap: 10px; margin-top: 6px; }
-.stages > i { font-style: normal; align-self: center; color: #94a3b8; font-size: 20px; }
-.stage { flex: 1; border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px 16px 14px; display: flex; flex-direction: column; }
-.stage h3 { font-size: 16px; font-weight: 800; margin: 10px 0 6px; }
-.stage p { font-size: 12px; line-height: 1.65; color: #334155; flex: 1; }
-.stage strong { font-size: 34px; font-weight: 800; color: #1a3a6a; margin-top: 12px; font-variant-numeric: tabular-nums; }
-.stage small { font-size: 11px; color: #64748b; }
-/* しくみ */
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
-.sub { font-size: 15px; font-weight: 800; color: #1a3a6a; margin-bottom: 10px; }
-.src th, .src td { border-bottom: 1px solid #e2e8f0; padding: 11px 10px; text-align: left; font-size: 13px; }
-.src thead th { background: #f1f5f9; font-size: 12px; color: #475569; }
-.src tbody th { width: 90px; font-weight: 800; }
-.safe { list-style: none; display: flex; flex-direction: column; gap: 12px; }
-.safe li { border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px 14px; }
-.safe b { display: block; font-size: 14px; margin-bottom: 3px; }
-.safe span { font-size: 12.5px; line-height: 1.6; color: #334155; }
-/* 画面の写真が無いページは、字と余白を大きくして紙面を使い切る */
-.stages { margin-top: 26px; }
-.stage { padding: 26px 22px 24px; }
-.stage h3 { font-size: 21px; margin: 16px 0 10px; }
-.stage p { font-size: 14.5px; line-height: 1.75; }
-.stage strong { font-size: 54px; margin-top: 26px; line-height: 1.1; }
-.stage small { font-size: 13px; margin-top: 4px; }
-.stages + .aside { margin-top: 24px; font-size: 13.5px; line-height: 1.8; }
-.callout { margin-top: 28px; padding: 22px 26px; font-size: 16px; line-height: 1.8; }
-.two { margin-top: 20px; gap: 44px; }
-.sub { font-size: 18px; margin-bottom: 16px; }
-.src th, .src td { padding: 21px 14px; font-size: 16px; }
-.src thead th { font-size: 13.5px; padding: 13px 14px; }
-.src tbody th { width: 110px; }
-.aside.left { margin-top: 16px; font-size: 13.5px; }
-.safe { gap: 16px; }
-.safe li { padding: 18px 22px; }
-.safe b { font-size: 17px; margin-bottom: 6px; }
-.safe span { font-size: 14.5px; line-height: 1.7; }
-.later-t { margin-top: 20px; }
-.later-t th, .later-t td { padding-top: 24px !important; padding-bottom: 24px !important; font-size: 15px !important; line-height: 1.7; }
-.later-t thead th { padding-top: 13px !important; padding-bottom: 13px !important; font-size: 13.5px !important; }
+.slide.plain { padding: 0; background: linear-gradient(150deg, #14294a, #1a3a6a 60%, #1d4ed8); color: #fff; }
+.cover { padding: 86px 80px; }
+.cover .to { font-size: 22px; font-weight: 800; }
+.cover .what { margin-top: 70px; font-size: 16px; font-weight: 700; color: #bfdbfe; letter-spacing: .04em; }
+.cover h1 { margin-top: 14px; font-size: 50px; line-height: 1.4; font-weight: 800; }
+.cover .lead { margin-top: 30px; font-size: 20px; line-height: 1.8; color: #dbeafe; }
+.cover .from { position: absolute; left: 80px; bottom: 60px; font-size: 16px; color: #dbeafe; }
+
+/* 2. お困りごと → SAKURA OS では */
+.change { margin-top: 4px; }
+.change-head { display: grid; grid-template-columns: 1fr 60px 1fr; font-size: 14px; font-weight: 800; color: #64748b; margin-bottom: 8px; }
+.change-head span:last-child { color: #1d4ed8; }
+.change-row { display: grid; grid-template-columns: 1fr 60px 1fr; align-items: stretch; margin-bottom: 16px; }
+.change-row .before, .change-row .after { border-radius: 12px; padding: 24px 22px; font-size: 19.5px; line-height: 1.6; display: flex; gap: 14px; align-items: center; }
+.change-row .before { background: #f1f5f9; color: #334155; }
+.change-row .before b { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #64748b; color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+.change-row .after { background: #1d4ed8; color: #fff; font-weight: 800; }
+.change-row .arrow { font-style: normal; align-self: center; text-align: center; font-size: 28px; color: #1d4ed8; font-weight: 800; }
+
+/* 3. 流れ */
+.flow { display: flex; align-items: stretch; gap: 8px; margin-top: 46px; }
+.flow-card { flex: 1; border: 2px solid #cbd5e1; border-radius: 14px; padding: 34px 22px 30px; position: relative; }
+.flow-no { position: absolute; left: 16px; top: -16px; width: 32px; height: 32px; border-radius: 50%; background: #1d4ed8; color: #fff; font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+.flow-card h3 { font-size: 26px; font-weight: 800; color: #1e3a8a; }
+.flow-card .q { margin-top: 14px; font-size: 21px; font-weight: 800; line-height: 1.5; min-height: 64px; }
+.flow-card .d { margin-top: 18px; font-size: 16px; line-height: 1.7; color: #334155; }
+.flow-arrow { font-style: normal; align-self: center; font-size: 24px; color: #94a3b8; font-weight: 800; }
+.words { position: absolute; left: 50px; right: 50px; bottom: 52px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 30px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 20px; }
+.words div { display: flex; gap: 12px; align-items: baseline; font-size: 14.5px; line-height: 1.6; }
+.words dt { flex: none; width: 108px; font-weight: 800; color: #1e3a8a; }
+.words dd { color: #334155; }
+
+/* 4. 粗利率の動き */
+.margin-chart { display: flex; align-items: flex-end; justify-content: center; margin-top: 0; height: 350px; }
+.mc-col { width: 172px; text-align: center; }
+.mc-col strong { display: block; font-size: 46px; font-weight: 800; color: #1e3a8a; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mc-col strong small { font-size: 22px; margin-left: 2px; }
+.mc-bar { width: 120px; margin: 8px auto 0; background: #1d4ed8; border-radius: 8px 8px 0 0; }
+.mc-col.last strong { color: #b91c1c; }
+.mc-col.last .mc-bar { background: #dc2626; }
+.mc-col h3 { padding-top: 10px; border-top: 2px solid #cbd5e1; font-size: 17px; font-weight: 800; }
+.mc-col p { margin-top: 3px; font-size: 13.5px; color: #475569; }
+.mc-gap { width: 150px; align-self: center; text-align: center; padding: 0 6px 30px; }
+.mc-gap p { margin-top: 8px; font-size: 13.5px; line-height: 1.55; color: #334155; min-height: 64px; }
+.mc-gap i { font-style: normal; font-size: 24px; color: #94a3b8; font-weight: 800; }
+.chip { display: inline-block; border-radius: 999px; padding: 5px 12px; font-size: 14.5px; font-weight: 800; }
+.chip.up { background: #dcfce7; color: #166534; }
+.chip.down { background: #fee2e2; color: #b91c1c; }
+
+/* 画面の写真 */
+.side { display: flex; gap: 40px; align-items: flex-start; }
+.stack { display: flex; flex-direction: column; gap: 16px; align-items: center; }
+.shot { flex: none; }
+.shot-in { position: relative; border: 2px solid #cbd5e1; border-radius: 10px; box-shadow: 0 6px 20px rgba(15, 23, 42, .14); background: #fff; }
+.shot-in img { border-radius: 8px; }
+.shot-in img, .mini img { display: block; width: 100%; height: auto; }
+.shot figcaption, .mini figcaption { margin-top: 6px; font-size: 12.5px; color: #475569; }
+.pin.above { transform: translate(-30%, -108%); }
+.pin { position: absolute; transform: translate(-115%, -50%); width: 30px; height: 30px; border-radius: 50%; background: #f59e0b; color: #111827; border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .4); font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.points { list-style: none; display: flex; gap: 22px; }
+.points.col { flex-direction: column; flex: 1; padding-top: 4px; }
+.points.row { width: 100%; }
+.points.row li { flex: 1; }
+.points li { display: flex; gap: 12px; }
+.num { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #f59e0b; color: #111827; font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.points h3 { font-size: 19px; font-weight: 800; line-height: 1.45; margin-bottom: 5px; }
+.points p { font-size: 15.5px; line-height: 1.7; color: #334155; }
+.points.row h3 { font-size: 18px; }
+.points.row p { font-size: 14.5px; }
+
+/* 7. 予想の図 */
+.forecast { margin-top: 26px; }
+.fc-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.fc-label { flex: none; width: 112px; font-size: 15.5px; font-weight: 800; text-align: right; }
+.fc-bar { flex: none; display: flex; height: 132px; }
+.fc-bar > div { display: flex; flex-direction: column; justify-content: center; padding: 0 16px; line-height: 1.35; }
+.fc-bar b { font-size: 15.5px; }
+.fc-bar span { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.fc-bar small { font-size: 12.5px; opacity: .9; }
+.fc-bar .spent { background: #1e3a8a; color: #fff; border-radius: 10px 0 0 10px; }
+.fc-bar .rest { flex: 1; background: repeating-linear-gradient(135deg, #bfdbfe, #bfdbfe 10px, #dbeafe 10px, #dbeafe 20px); color: #1e3a8a; border-radius: 0 10px 10px 0; border: 2px dashed #1d4ed8; border-left: 0; }
+.fc-row:nth-child(2) .fc-bar { height: 66px; }
+.fc-bar .budget { background: #94a3b8; color: #fff; border-radius: 10px 0 0 10px; }
+.fc-bar .over { flex: 1; padding: 0; border: 2px dashed #dc2626; border-left: 0; border-radius: 0 10px 10px 0; background: #fee2e2; }
+.fc-total { flex: none; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.35; }
+.fc-total.over-text { font-size: 15.5px; color: #b91c1c; }
+.result { display: flex; align-items: stretch; justify-content: center; gap: 16px; margin-top: 44px; }
+.result > div { border: 2px solid #cbd5e1; border-radius: 12px; padding: 20px 28px; min-width: 250px; line-height: 1.45; }
+.result small { display: block; font-size: 13.5px; font-weight: 800; color: #475569; }
+.result b { font-size: 31px; font-variant-numeric: tabular-nums; }
+.result i { font-style: normal; align-self: center; font-size: 28px; font-weight: 800; color: #64748b; }
+.result .hot { border-color: #1d4ed8; background: #eff6ff; }
+.result em { display: block; font-style: normal; font-size: 13.5px; font-weight: 800; color: #b91c1c; }
+
+/* 11. 費目ごと */
+.cats-legend { display: flex; gap: 22px; font-size: 13.5px; font-weight: 700; color: #334155; margin: -8px 0 6px 132px; }
+.lg { display: inline-block; width: 26px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.budget { background: #94a3b8; }
+.actual { background: #1e3a8a; }
+.cat { display: grid; grid-template-columns: 120px 1fr 340px; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid #e2e8f0; }
+.cat h3 { font-size: 19px; font-weight: 800; }
+.cb { display: flex; align-items: center; gap: 10px; height: 23px; }
+.cb i { display: block; height: 17px; border-radius: 0 4px 4px 0; }
+.cb span { font-size: 14.5px; font-variant-numeric: tabular-nums; color: #334155; }
+.cat-diff b { display: block; font-size: 23px; font-variant-numeric: tabular-nums; }
+.cat-diff small { font-size: 13.5px; color: #334155; }
+.cat-diff.over b { color: #b91c1c; }
+.cat-diff.under b { color: #15803d; }
+.mini { position: absolute; left: 50px; bottom: 42px; }
+.mini img { border: 2px solid #cbd5e1; border-radius: 8px; }
+
+/* 12. しくみ */
+.src-head, .src-row { display: grid; grid-template-columns: 1fr 90px 1fr; align-items: stretch; }
+.src-head { font-size: 13.5px; font-weight: 800; color: #64748b; margin-bottom: 6px; }
+.src-row { margin-bottom: 16px; }
+.src-in, .src-out { border-radius: 12px; padding: 20px 24px; }
+.src-in { background: #f1f5f9; }
+.src-out { background: #1e3a8a; color: #fff; }
+.src-row h3 { font-size: 22px; font-weight: 800; }
+.src-row p { font-size: 15.5px; margin-top: 4px; opacity: .9; }
+.src-row i { font-style: normal; text-align: center; align-self: center; font-size: 26px; font-weight: 800; color: #1d4ed8; line-height: 1; }
+.src-row i small { display: block; font-size: 12px; margin-top: 2px; }
+.safe { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 34px; }
+.safe li { border: 2px solid #cbd5e1; border-radius: 12px; padding: 20px 22px; }
+.safe b { display: block; font-size: 19px; margin-bottom: 5px; color: #1e3a8a; }
+.safe span { font-size: 15.5px; line-height: 1.65; color: #334155; }
+
+/* 13. お願い */
+.ask { list-style: none; display: flex; flex-direction: column; gap: 20px; margin-top: 10px; }
+.ask li { display: flex; gap: 18px; align-items: center; border: 2px solid #cbd5e1; border-radius: 12px; padding: 24px 26px; }
+.ask li > b { flex: none; width: 42px; height: 42px; border-radius: 50%; background: #1d4ed8; color: #fff; font-size: 21px; display: flex; align-items: center; justify-content: center; }
+.ask h3 { font-size: 23px; font-weight: 800; }
+.ask p { margin-top: 5px; font-size: 16px; line-height: 1.65; color: #334155; }
+.try { position: absolute; left: 50px; right: 50px; bottom: 52px; background: #1e3a8a; color: #fff; border-radius: 12px; padding: 16px 24px; }
+.try h3 { font-size: 20px; font-weight: 800; }
+.try p { margin-top: 4px; font-size: 15px; line-height: 1.7; color: #dbeafe; }
 `;
 
 // ====================== 実行 ======================
 mkdirSync(OUT, { recursive: true });
 if (!RENDER_ONLY) await capture();
-for (const [name] of SCREENS) {
-  if (!existsSync(join(SHOTS, `${name}.png`))) throw new Error(`写真がありません: ${name}(--render-only を外して撮ってください)`);
+if (!existsSync(META)) throw new Error("写真がありません(--render-only を外して撮ってください)");
+const meta = JSON.parse(readFileSync(META, "utf8"));
+for (const s of SCREENS) {
+  if (!existsSync(join(SHOTS, `${s.name}.png`)) || !meta[s.name]) throw new Error(`写真がありません: ${s.name}(--render-only を外して撮ってください)`);
 }
-const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>SAKURA OS 予実原価管理 機能のご紹介(さくら株式会社様)</title><style>${CSS}</style></head><body>${slides().join("")}</body></html>`;
+const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>SAKURA OS 工事ごとの原価と粗利の管理のご紹介(さくら株式会社様)</title><style>${CSS}</style></head><body>${slides(meta).join("")}</body></html>`;
 const htmlPath = join(OUT, "sakura-os-yojitsu-teian.html");
 const pdfPath = join(OUT, "sakura-os-yojitsu-teian.pdf");
 writeFileSync(htmlPath, html);
