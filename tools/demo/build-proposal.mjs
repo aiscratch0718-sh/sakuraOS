@@ -9,7 +9,8 @@
  * - ふだんの言葉で書く(粗利 = もうけ、実行予算 = この工事で使うお金の計画)。専門の言葉は、初めて出る所で言い換える
  * - 画面は、全体を小さく載せず、見てほしい所だけを大きく切り出す。写真の上に番号を打ち、横の説明と対応させる
  * - 数字の動きは、画面の写真ではなく図(棒)で見せる
- * - 画面の写真は、デモの案件(架空)だけ。左のメニューと、担当者の名前(本物の社員の名前)は写さない
+ * - 画面の写真は、デモの案件(架空)だけ。左のメニューは写さない。お名前は写してよい(2026-12-08 畠中様「先方の担当者しか見ないから」。PDF はリポジトリに入れない)
+ * - 予実の話(1〜12 ページ)のあとに、メニューの項目をひととおり説明する(同日 畠中様「スケジュールとか他のメニューの説明も無い」)
  * - 出力: tools/demo/out/sakura-os-yojitsu-teian.pdf(と、同じ内容の .html)。リポジトリには入れない
  * - 前提は build-tutorial.mjs と同じ(開発サーバー・クイックログイン・デモデータ。demo-completed-project.sql まで流してあること)
  */
@@ -85,7 +86,72 @@ const SCREENS = [
     region: (p) => [p.locator("#gap-title"), t(p, /既設管の撤去に手間がかかり/)],
     marks: (p) => [p.locator("#gap-title"), p.getByRole("heading", { name: "振り返りのメモ" })],
   },
+  // ---- ここから、メニューごとの画面
+  {
+    name: "home",
+    path: "/pc/home",
+    wide: true,
+    pad: 16,
+    region: (p) => [t(p, "本日の日報の入力率"), t(p, "日報の承認待ちを確認する"), t(p, /手配 3\/3名/)],
+    marks: (p) => [t(p, "本日の日報の入力率"), t(p, "今日のやること"), t(p, "本日の稼働現場")],
+  },
+  {
+    name: "schWeek",
+    path: "/pc/schedules",
+    pad: 14,
+    region: (p) => [schTable(p, "チーム / 案件・現場"), t(p, "競合あり")],
+    marks: (p) => [t(p, "割当済 / 必要人数"), [t(p, "2/3"), "right"], schTable(p, "チーム / 案件・現場").getByText("仙台工場 冷却水配管更新工事").first()],
+  },
+  {
+    name: "schDay",
+    path: "/pc/schedules?view=day",
+    wide: true,
+    pad: 30,
+    extraBottom: 44,
+    region: (p) => [t(p, /のやること/), t(p, "空き")],
+    marks: (p) => [t(p, /のやること/), [p.getByRole("button", { name: /を入れる/ }).first(), "above"], t(p, "空き")],
+  },
+  {
+    name: "schBoard",
+    path: "/pc/schedules?view=whiteboard",
+    pad: 12,
+    region: (p) => [t(p, /空いている枠を押すと/), p.getByRole("row").nth(9)],
+    marks: (p) => [p.getByText("メンバー", { exact: true }).first(), p.getByText("空き", { exact: true }).first(), schTable(p, "メンバー").getByText(/仙台工場/).first()],
+  },
+  {
+    name: "projects",
+    path: "/pc/projects",
+    wide: true,
+    pad: 14,
+    extraBottom: -10,
+    region: (p) => [t(p, "工事中の請負金額(税抜)"), t(p, /見積期限を過ぎたもの/), p.getByRole("row").nth(6)],
+    marks: (p) => [t(p, /見積期限を過ぎたもの/), [p.getByRole("columnheader", { name: "ステータス" }).first(), "above"], p.getByRole("columnheader", { name: "想定人工" }).getByText("想定人工").first()],
+  },
+  {
+    name: "estDoc",
+    path: `/pc/estimates/${E_DONE}/document`,
+    wide: true,
+    pad: 16,
+    extraBottom: -8,
+    region: (p) => [t(p, "PDF(お客様向け)"), t(p, "印鑑と印字の設定"), t(p, "御見積金額(税込)")],
+    marks: (p) => [t(p, "PDF(お客様向け)"), [t(p, "契約書を見る"), "above"], t(p, "印鑑と印字の設定")],
+  },
+  {
+    name: "spReport",
+    as: "作業員",
+    path: "/sp/report3/new",
+    width: 390,
+    pad: 14,
+    extraBottom: 28,
+    region: (p) => [t(p, "作業日報を書く"), t(p, "作業時間")],
+    marks: (p) => [p.getByText("現場", { exact: true }).first(), t(p, "大分類"), t(p, "作業時間")],
+  },
 ];
+
+/** スケジュールの表(見出しの文字から、その表を探す) */
+function schTable(p, headText) {
+  return p.getByText(headText, { exact: true }).first().locator("xpath=ancestor::table[1]");
+}
 
 async function capture() {
   mkdirSync(SHOTS, { recursive: true });
@@ -96,20 +162,16 @@ async function capture() {
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
   try {
-    await signIn(page, "事務");
+    let role = null;
     for (const s of SCREENS) {
+      if ((s.as ?? "事務") !== role) {
+        role = s.as ?? "事務";
+        await signIn(page, role);
+      }
       const vw = s.width ?? VIEW.width;
       await page.setViewportSize({ width: vw, height: VIEW.height });
       await page.goto(`${BASE}${s.path}`, { waitUntil: "networkidle" });
       await page.evaluate(() => scrollTo(0, 0));
-      // 担当者の名前(本物の社員の名前)は写さない
-      await page.evaluate(() => {
-        for (const label of document.querySelectorAll("label")) {
-          if (!/^(担当|担当者|案件責任者)/.test(label.textContent.trim())) continue;
-          const el = label.querySelector("select, input") ?? (label.htmlFor ? document.getElementById(label.htmlFor) : null);
-          if (el) el.style.color = "transparent";
-        }
-      });
       await page.mouse.move(-10, -10);
       await page.waitForTimeout(500);
 
@@ -122,7 +184,7 @@ async function capture() {
       let x0 = Math.min(...boxes.map((b) => b.x));
       let x1 = Math.max(...boxes.map((b) => b.x + b.width));
       const y0 = Math.min(...boxes.map((b) => b.y)) - s.pad;
-      const y1 = Math.max(...boxes.map((b) => b.y + b.height)) + s.pad;
+      const y1 = Math.max(...boxes.map((b) => b.y + b.height)) + s.pad + (s.extraBottom ?? 0);
       if (s.wide) {
         // 本文の幅いっぱい(左のメニューは除く。右の余白は、左と同じだけ取る)
         const gutter = Math.max(0, x0 - SIDEBAR);
@@ -165,14 +227,14 @@ function frame(body, { plain = false, stage = null } = {}) {
       ? ""
       : `<ol class="crumbs" aria-label="いまの場面">${STAGES.map((s, i) => `<li class="${i === stage ? "now" : ""}">${i + 1}　${s}</li>`).join("")}</ol>`;
   return `<section class="slide${plain ? " plain" : ""}">${steps}${body}${
-    plain ? "" : `<footer><span>SAKURA OS 工事ごとの原価と粗利の管理</span><span>${FOOT_NOTE}</span><span>${pageNo}</span></footer>`
+    plain ? "" : `<footer><span>SAKURA OS のご紹介</span><span>${FOOT_NOTE}</span><span>${pageNo}</span></footer>`
   }</section>`;
 }
 const head = (kicker, title, lead) =>
   `<header><p class="kicker">${esc(kicker)}</p><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}</header>`;
 
 /** 画面の写真(見てほしい所だけ)+ 番号つきの説明 */
-function shotSlide({ meta, stage, kicker, title, lead, shot, points, caption, tip }) {
+function shotSlide({ meta, stage, kicker, title, lead, shot, points, caption, tip, maxHeight }) {
   const m = meta[shot];
   const wide = m.w / m.h > 1.3;
   const pins = m.marks
@@ -184,7 +246,7 @@ function shotSlide({ meta, stage, kicker, title, lead, shot, points, caption, ti
     .join("")}</ol>`;
   // 写真は、枠に収まる大きさで、できるだけ大きく
   const maxW = wide ? 1180 : 600;
-  const maxH = wide ? 384 : 452;
+  const maxH = maxHeight ?? (wide ? 384 : 452);
   const k = Math.min(maxW / m.w, maxH / m.h);
   const fig = `<figure class="shot" style="width:${Math.round(m.w * k)}px"><div class="shot-in"><img src="${img(shot)}" alt="">${pins}</div>${
     caption ? `<figcaption>${esc(caption)}</figcaption>` : ""
@@ -203,7 +265,7 @@ function slides(meta) {
     frame(
       `<div class="cover">
          <p class="to">さくら株式会社 御中</p>
-         <p class="what">SAKURA OS　工事ごとの原価と粗利の管理(予実原価管理)のご紹介</p>
+         <p class="what">SAKURA OS のご紹介　工事ごとの原価と粗利の管理(予実原価管理)と、各メニュー</p>
          <h1>工事ごとの「もうけ」が、<br>工事の途中で見えるようになります</h1>
          <p class="lead">見積のときから、工事が終わるまで。<br>1 つの工事の原価と粗利を、同じ画面の流れで追いかけられます。</p>
          <p class="from">2026 年 12 月　株式会社 AIscratch</p>
@@ -464,7 +526,174 @@ function slides(meta) {
     ),
   );
 
-  // 13. これから・お願い
+  // ---- ここから、メニューごとの説明
+  // メニューの全体
+  const menu = [
+    ["ホーム", "今日の状況と、今日やることが 1 画面で分かります。", "全員", "ok"],
+    ["REPORT3入力(日報)", "現場の作業内容・時間・写真を出します。作業員の方はスマホから。", "全員", "part", "スマホ版は使えます / パソコン版は準備中"],
+    ["案件管理", "工事の一覧。実行予算・予実・追加工事・完工の確定は、ここから開きます。", "全員", "ok"],
+    ["見積・請求", "見積書・契約書・請求書を作ります。原価と粗利を見ながら見積を作れます。", "事務・管理者", "ok"],
+    ["原価表", "仕入先の原価表(CSV)を取り込み、見積の材料選びに使います。", "事務・管理者", "ok"],
+    ["原価管理", "全社の売上・原価・利益を、月ごとに見ます。", "事務・管理者", "soon", "準備中(いまは見本の数字)"],
+    ["工事概況", "全部の工事の売上・原価・利益を一覧にして、印刷できます。", "事務・管理者", "soon", "準備中(いまは見本の数字)"],
+    ["スケジュール", "カレンダー・ホワイトボード・手配表で、予定と人の割り当てを決めます。", "全員", "ok"],
+    ["通知", "自分あてのお知らせが届きます。開くと既読になります。", "全員", "ok"],
+    ["マスタ管理", "客先・単価・工種・社員・部署・役職・資格を登録します。", "事務・管理者", "ok"],
+    ["設定", "書類に印字する自社の情報(住所・振込先など)と、画面の外観を決めます。", "事務・管理者", "ok"],
+    ["スマホの画面(現場用)", "作業員の方が、現場からスマホで使う画面です。日報を出せます。", "作業員・現場リーダー", "part", "日報は使えます / ホームは準備中"],
+  ];
+  out.push(
+    frame(
+      `${head("メニューの全体", "左のメニューは 11 個。それぞれ、こういう所です", "ここまでの「工事ごとのもうけ」の話は、<b>案件管理</b>と<b>見積・請求</b>の中の画面です。ほかのメニューも順にご紹介します。")}
+       <ul class="menu">${menu
+         .map(
+           ([n, d, who, st, note]) =>
+             `<li><div class="menu-top"><h3>${esc(n)}</h3><span class="who">${esc(who)}</span><span class="st ${st}">${esc(note ?? "使えます")}</span></div><p>${esc(d)}</p></li>`,
+         )
+         .join("")}</ul>`,
+    ),
+  );
+
+  // ホーム
+  out.push(
+    shotSlide({
+      meta,
+      stage: null,
+      kicker: "メニュー: ホーム",
+      title: "開いたら、今日の状況と「今日やること」が分かります",
+      lead: "朝いちばんに見る画面です。数字のカードを押すと、その一覧へ進みます。",
+      shot: "home",
+      points: [
+        ["今日の数字が 4 つ並ぶ", "日報の入力率・承認待ちの日報・未入金の請求・今期の利益率(概算)が出ます。"],
+        ["今日やることが、上から順に", "手配の不足や、承認待ちの日報など、対応が要るものだけが並びます。"],
+        ["今日動いている現場", "現場ごとに、手配した人数と、日報が出た人数が分かります。"],
+      ],
+    }),
+  );
+
+  // スケジュール 1: 手配表(週)
+  out.push(
+    shotSlide({
+      meta,
+      stage: null,
+      kicker: "メニュー: スケジュール(手配表)",
+      title: "だれがどの現場に行くか、1 週間ぶんを 1 枚で見られます",
+      lead: "現場ごとに、その日に要る人数と、割り当てた人数が並びます。印刷と CSV 出力もできます。",
+      shot: "schWeek",
+      maxHeight: 400,
+      points: [
+        ["日ごとの人数が分かる", "「割り当てた人数 / 要る人数」が、日ごとに出ます。"],
+        ["足りない日は、赤く出る", "人が足りない現場と日が、赤い枠と数字で分かります。"],
+        ["現場ごとに 1 行", "現場の色を分けられるので、どの現場の予定かがすぐ分かります。"],
+      ],
+    }),
+  );
+
+  // スケジュール 2: 人員割当(日)
+  out.push(
+    shotSlide({
+      meta,
+      stage: null,
+      kicker: "メニュー: スケジュール(人員割当)",
+      title: "人が足りない所は、ボタンを押すだけで埋められます",
+      lead: "日を選ぶと、その日にやることが上に出ます。空いている方の名前を押せば、そのまま配置されます。",
+      shot: "schDay",
+      maxHeight: 400,
+      points: [
+        ["その日のやることが出る", "「どの現場に、あと何名」が、上から順に並びます。"],
+        ["名前のボタンを押すだけ", "その日に空いている方が候補に出ます。押すと配置され、すぐ保存されます。"],
+        ["自分で動かすこともできる", "待機中の方を、空いた枠へ置けます。同じ人を同じ日に 2 つの現場へは入れられません。"],
+      ],
+    }),
+  );
+
+  // スケジュール 3: ホワイトボード
+  out.push(
+    shotSlide({
+      meta,
+      stage: null,
+      kicker: "メニュー: スケジュール(ホワイトボード・カレンダー)",
+      title: "人ごとの 1 週間も、月の予定も、同じデータから見られます",
+      lead: "ホワイトボードは人ごと、カレンダーは月ごとの表示です。どの表示で直しても、ほかの表示に反映されます。",
+      shot: "schBoard",
+      maxHeight: 400,
+      points: [
+        ["人ごとに 1 行", "だれが、どの日に、どの現場へ入っているかが横に並びます。"],
+        ["空きを押して割り当てる", "空いている枠を押すと、その日の現場に割り当てられます。何人かまとめても入れられます。"],
+        ["入っている現場は色で分かる", "現場ごとの色がそのまま出ます。カレンダー表示では、月の工期が帯で見られます。"],
+      ],
+    }),
+  );
+
+  // 案件管理
+  out.push(
+    shotSlide({
+      meta,
+      stage: null,
+      kicker: "メニュー: 案件管理",
+      title: "見積中から完工まで、すべての工事を 1 つの一覧で見られます",
+      lead: "案件名を押すと、その工事の詳細へ。実行予算・予実・追加工事・完工の確定は、そこから開きます。",
+      shot: "projects",
+      maxHeight: 400,
+      points: [
+        ["いまの件数が上に出る", "見積中・工事中・完工の件数と、見積期限や終了予定を過ぎた件数が分かります。"],
+        ["ステータスは一覧で変えられる", "「見積 → 受注・工事中 → 完工」を、一覧の上でそのまま切り替えられます。"],
+        ["人工や金額も横に並ぶ", "日報から数えた実際の人工と、請負金額・原価・粗利が、案件ごとに並びます。"],
+      ],
+    }),
+  );
+
+  // 見積・請求
+  out.push(
+    shotSlide({
+      meta,
+      stage: null,
+      kicker: "メニュー: 見積・請求",
+      title: "見積書・契約書・請求書を、同じ内容から作れます",
+      lead: "見積を作ると、お客様に出す見積書がそのままできます。受注したら、契約書と請求書に引き継げます。",
+      shot: "estDoc",
+      maxHeight: 400,
+      points: [
+        ["お客様向けの PDF を出す", "原価と粗利は載りません。番号は自動で振られます。"],
+        ["契約書も同じ内容から", "工事名・工期・金額が見積から入るので、打ち直しはありません。"],
+        ["印鑑と印字を選べる", "どの印鑑を押すか、どの項目を印字するかを、書類ごとに選べます。"],
+      ],
+    }),
+  );
+
+  // スマホの日報
+  out.push(
+    shotSlide({
+      meta,
+      stage: null,
+      kicker: "メニュー: REPORT3入力(スマホの日報)",
+      title: "現場の日報は、スマホで選んで出すだけです",
+      lead: "作業員の方が入れるのは、これだけです。ここで出した時間が、工事の労務費になります。",
+      shot: "spReport",
+      points: [
+        ["現場と日付を選ぶ", "工事中の現場の一覧から選びます。日付は、今日がはじめから入っています。"],
+        ["作業の種類を選ぶ", "大分類 → 中分類 → 小分類の順に選びます。文字を打つ必要はありません。"],
+        ["時間はつまみを動かす", "作業時間をつまみで決めます。メモと、現場の写真(位置情報つき)も付けられます。"],
+      ],
+      tip: "1 日に複数の作業があるときは、行を足して出せます。出した日報は、現場リーダー・事務の方が承認します。",
+    }),
+  );
+
+  // 準備の画面
+  const prep = [
+    ["原価表", "仕入先から届く原価表(CSV)を取り込みます。取り込んだ材料は、見積を作るときに選べます。同じ品番は上書き、無い材料は追加されます。"],
+    ["マスタ管理", "客先・単価・工種と、社員・部署・役職・資格を登録します。社員の時給を入れると、労務費が実際の金額で出ます。"],
+    ["設定", "会社名・住所・インボイスの登録番号・お振込先を入れます。見積書・契約書・請求書の発行元として印字されます。"],
+    ["通知", "自分あてのお知らせが届きます。種類と、未読・既読でしぼり込めます。開くと既読になります。"],
+  ];
+  out.push(
+    frame(
+      `${head("メニュー: 原価表・マスタ管理・設定・通知", "はじめに 1 度入れておく画面と、お知らせの画面です", "使いはじめる前に、原価表・マスタ・自社の情報を入れておきます。そのあとは、変わったときだけ直します。")}
+       <ol class="ask four">${prep.map(([h, d], i) => `<li><b>${i + 1}</b><div><h3>${esc(h)}</h3><p>${esc(d)}</p></div></li>`).join("")}</ol>`,
+    ),
+  );
+
+  // これから・お願い
   const ask = [
     ["協力会社の一覧", "外注費を協力会社ごとに並べ、発注額・支払済み・支払予定を見られるようにします。見積にも外注費の欄を足します。"],
     ["工種の分け方", "完工した工事の実績を、同じ工種の次の見積で参考に出せるようにします。"],
@@ -472,7 +701,7 @@ function slides(meta) {
   ];
   out.push(
     frame(
-      `${head("これから", "次の 3 つを教えていただければ、さらに使いやすくできます", "ここまでの画面は、いますぐお使いいただけます。下の 3 つが決まりしだい、続きを進めます。")}
+      `${head("これから", "次の 3 つを教えていただければ、さらに使いやすくできます", "「準備中」と書いた画面(原価管理・工事概況・パソコン版の日報)のほかは、いますぐお使いいただけます。下の 3 つが決まりしだい、続きを進めます。")}
        <ol class="ask">${ask.map(([h, d], i) => `<li><b>${i + 1}</b><div><h3>${esc(h)}</h3><p>${esc(d)}</p></div></li>`).join("")}</ol>
        <div class="try"><h3>まずは、体験版でお試しください</h3><p>本物の画面を、光っている所を押しながら進める体験版(HTML ファイル 1 つ)をご用意しています。見積から完工の振り返りまで、15 分ほどでひととおり確かめられます。</p></div>`,
     ),
@@ -635,6 +864,20 @@ header .lead { margin-top: 8px; font-size: 16.5px; line-height: 1.65; color: #33
 .try { position: absolute; left: 50px; right: 50px; bottom: 52px; background: #1e3a8a; color: #fff; border-radius: 12px; padding: 16px 24px; }
 .try h3 { font-size: 20px; font-weight: 800; }
 .try p { margin-top: 4px; font-size: 15px; line-height: 1.7; color: #dbeafe; }
+
+/* メニューの全体 */
+.menu { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 11px 16px; margin-top: 2px; }
+.menu li { border: 2px solid #cbd5e1; border-radius: 10px; padding: 12px 16px 13px; }
+.menu-top { display: flex; align-items: center; gap: 10px; }
+.menu h3 { font-size: 18px; font-weight: 800; color: #1e3a8a; }
+.menu .who { font-size: 12px; font-weight: 700; color: #475569; background: #f1f5f9; border-radius: 99px; padding: 2px 10px; }
+.menu .st { margin-left: auto; font-size: 12px; font-weight: 800; border-radius: 99px; padding: 2px 10px; }
+.menu .st.ok { color: #166534; background: #dcfce7; }
+.menu .st.part { color: #92400e; background: #fef3c7; }
+.menu .st.soon { color: #475569; background: #e2e8f0; }
+.menu p { margin-top: 3px; font-size: 14px; line-height: 1.55; color: #334155; }
+.ask.four { gap: 12px; margin-top: 4px; }
+.ask.four li { padding: 16px 24px; }
 `;
 
 // ====================== 実行 ======================
