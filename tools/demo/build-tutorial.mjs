@@ -1,5 +1,5 @@
 /**
- * 体験版(チュートリアル兼デモプレイ)を作る。デモ動画と同じ流れ(9 章)を、もっと細かい手順で。
+ * 体験版(チュートリアル兼デモプレイ)を作る。デモ動画と同じ流れ(9 章)を、もっと細かい手順で。そのあとに、実行予算 → 施工中の予実 → 追加工事の台帳 → 完工の比較(4 章)が続く。
  *
  *   node tools/demo/build-tutorial.mjs                 … 画面を操作して撮り、HTML を作る(データが変わる)
  *   node tools/demo/build-tutorial.mjs --render-only   … 前回の写真で HTML だけ作り直す(データは変わらない)
@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { BASE, BASE_DATE, OUT, PREP, ROOT, SHOW_PHONE_DONE, SIZE, addDays, field, md, phonePageHtml, signIn } from "./demo-lib.mjs";
 
-const CHAPTERS = ["ホーム", "原価表", "見積作成", "見積書", "契約書", "案件", "手配", "現場のスマホ", "事務所で確認"];
+const CHAPTERS = ["ホーム", "原価表", "見積作成", "見積書", "契約書", "案件", "手配", "現場のスマホ", "事務所で確認", "実行予算", "施工中の予実", "追加工事の台帳", "完工の比較"];
 const steps = [];
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -568,6 +568,130 @@ async function run(page) {
       [txt(page, "本日の日報の入力率"), "山田さんの日報が入り、入力率が上がりました"],
       [txt(page, "本日の稼働現場"), "日報が出た多賀城工場が、今日の稼働現場に出ました"],
     ],
+    target: nav(page, "案件管理"),
+    action: "左の「案件管理」を押す(体験版では 多賀城工場 の案件を開きます)",
+  });
+
+  // ---------- 10. 実行予算 ----------
+  const P_ACTIVE = "de000000-0000-4000-8002-000000000005"; // 多賀城工場 プロセス配管工事(工事中)
+  const P_DONE = "de000000-0000-4000-8002-000000000002"; // 杜の子保育園 給水管更新工事(完工)
+  await goto(page, `/pc/projects/${P_ACTIVE}`);
+  const budgetLink = page.getByRole("link", { name: "実行予算を開く" });
+  await step(page, {
+    chapter: 9,
+    title: "案件から、お金の管理の画面を開く",
+    body: "ここからは、工事のお金の流れを見ていきます。見積で決めた原価が、受注のあと・工事中・完工でどう動いたかを、同じ案件の中で追えます。\n案件の詳細に、4 つの入口があります。まず実行予算を開きます。",
+    notes: [
+      [budgetLink, "受注したあとに、あらためて原価の予算を組む画面"],
+      [page.getByRole("link", { name: "予実を開く" }), "工事中に、使った原価と、これから使う見込みを見る画面"],
+      [page.getByRole("link", { name: "追加工事の台帳を開く" }), "追加工事・仕様変更を、原価と請求の対で残す画面"],
+      [page.getByRole("link", { name: "完工の比較を開く" }), "工事が終わったあとに、見積から実績までを並べる画面"],
+    ],
+    target: budgetLink,
+    action: "「実行予算を開く」を押す",
+  });
+  await goto(page, `/pc/projects/${P_ACTIVE}/budget`);
+  await step(page, {
+    chapter: 9,
+    title: "実行予算: 見積の積算を、そのまま引き継ぐ",
+    body: "実行予算は、受注した見積の積算(材料・人工・経費)を引き継いで作ります。打ち直しはありません。\n受注のあとに人工や仕入単価を見直したら、ここで数字を直します。見積時の数字が横に残るので、どこをどう変えたかが後から分かります。確定した版は変えられず、見直すときは次の版を作ります。",
+    notes: [
+      [txt(page, "受注金額(税抜)"), "この工事の請負金額"],
+      [txt(page, "見積時の予定原価"), "見積を作ったときの原価の合計"],
+      [txt(page, "予算上の粗利"), "実行予算どおりに進んだときの粗利と粗利率"],
+      [page.locator("#budget-table-title"), "労務費・外注費・材料費・諸経費ごとに、見積時と実行予算を並べた表"],
+    ],
+  });
+
+  // ---------- 11. 施工中の予実 ----------
+  await goto(page, `/pc/projects/${P_ACTIVE}/actuals`);
+  await step(page, {
+    chapter: 10,
+    title: "施工中の予実: 使った原価が、自動で集まる",
+    body: "工事中に使った原価は、自動で集まります。労務費は現場の日報から、材料費・外注費は仕入の請求から、経費は領収書から数えるので、原価のために入力し直すことはありません。\nさきほどスマホから出した日報も、ここに入っています。",
+    notes: [
+      [txt(page, "発生済みの原価"), "いままでに使った原価。実行予算の何 % を使ったかも出ます"],
+      [txt(page, "完成時の予想原価"), "このまま進むと、完成時に原価がいくらになるか"],
+      [txt(page, "完成時の予想粗利"), "完成時に残る粗利の予想。工事が終わる前に、赤字の気配に気づけます"],
+    ],
+  });
+  const actualsTable = page.locator("#actuals-table-title");
+  await actualsTable.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await pause(300);
+  await step(page, {
+    chapter: 10,
+    title: "「残りの見込み」を入れると、完成時の粗利が分かる",
+    body: "担当の方が入れるのは、費目ごとの「残りの見込み」(これからいくら掛かりそうか)だけです。発生済みと足して、完成時の予想と、予算との差がその場で出ます。\n予算を超えそうな費目は、赤と + の文字で出ます。工事の途中で手を打てます。",
+    notes: [
+      [page.getByRole("columnheader", { name: "発生済み" }), "日報・仕入の請求・領収書から、自動で集めた数字"],
+      [page.getByRole("columnheader", { name: "残りの見込み" }), "ここだけ手で入れます"],
+      [page.getByRole("columnheader", { name: "予算との差" }), "完成時の予想 − 実行予算。超えると +(赤)"],
+    ],
+    focus: actualsTable,
+  });
+  await page.evaluate(() => scrollTo(0, 0));
+  const changesLink = page.getByRole("link", { name: "追加工事の台帳を開く" }).first();
+  await step(page, {
+    chapter: 10,
+    title: "追加工事は、売上にも反映される",
+    body: "工事の途中で出た追加工事は、台帳に残します。元請けと合意できた追加請求は、売上に足して粗利を出します。\n台帳を開いてみましょう。",
+    notes: [[page.getByText(/^追加工事・仕様変更 \d+ 件/), "台帳の件数と、まだ合意していない分のお知らせ"]],
+    target: changesLink,
+    action: "「追加工事の台帳を開く」を押す",
+  });
+
+  // ---------- 12. 追加工事の台帳 ----------
+  await goto(page, `/pc/projects/${P_ACTIVE}/changes`);
+  await step(page, {
+    chapter: 11,
+    title: "追加工事・仕様変更は、原価と請求を対で残す",
+    body: "追加工事や仕様変更は、口頭で頼まれて、請求を忘れたり、金額が決まらないまま工事が進んだりしがちです。\nこの台帳では、1 行に「追加でかかる原価」と「追加で請求する額」を並べて残します。請求額がまだ決まっていない行は、赤と「未定」の文字で目立たせるので、請求もれに気づけます。",
+    notes: [
+      [page.getByText(/請求額が未定の行が/), "金額が決まっていない追加工事があると、上に注意が出ます"],
+      [txt(page, "合意済みの追加請求(税抜)"), "元請けと合意できた追加請求の合計。予実の売上に足されます"],
+      [page.getByRole("columnheader", { name: "追加原価" }), "追加でかかる原価"],
+      [page.getByRole("columnheader", { name: "追加請求額" }), "追加で請求する額。決まっていなければ「未定」"],
+      [page.getByRole("columnheader", { name: "合意状況" }), "協議中 / 合意済み / 請求しない(自社負担)"],
+    ],
+  });
+
+  // ---------- 13. 完工の比較 ----------
+  await goto(page, `/pc/projects/${P_DONE}/completion`);
+  await step(page, {
+    chapter: 12,
+    title: "完工の比較: 見積から実績まで、4 つの時点を並べる",
+    body: "工事が終わったら、最終原価を確定します。ここでは、先月に完工した「杜の子保育園 給水管更新工事」を見ます。\n見積時 → 実行予算 → 施工中の見込み → 実績 の粗利率を横に並べるので、どの段階で粗利が下がったかが一目で分かります。この工事は、実行予算で人工を見直して上がり、最後に実績で下がりました。",
+    notes: [
+      [txt(page, "売上(税抜)"), "受注金額に、合意済みの追加請求を足した売上"],
+      [txt(page, "最終原価"), "確定した最終の原価と、実行予算との差"],
+      [txt(page, "実績粗利率"), "実績の粗利率。見積時の粗利率と比べられます"],
+      [page.locator("#margin-flow-title"), "4 つの時点の粗利率。前の段階から何ポイント動いたかが出ます"],
+    ],
+  });
+  const fourPoint = page.locator("#four-point-title");
+  await fourPoint.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await pause(300);
+  await step(page, {
+    chapter: 12,
+    title: "どの費目で差が出たかが分かる",
+    body: "費目ごとに、4 つの時点の原価を 1 つの表に並べます。この工事は、労務費が実行予算を 45,000 円超え、予算に無かった外注費が 38,000 円かかったことが分かります。\n「なぜ粗利が減ったのか」を、感覚ではなく数字で振り返れます。",
+    notes: [
+      [page.getByRole("columnheader", { name: "施工中の見込み" }), "工事の途中で立てた、完成時の予想"],
+      [page.getByRole("columnheader", { name: "実績(最終原価)" }), "確定した最終の原価"],
+      [page.getByRole("columnheader", { name: "実行予算との差" }), "実績 − 実行予算。超えると +(赤)"],
+      [page.locator("#gap-title"), "実行予算から差が出た費目を、差の大きい順に並べます"],
+    ],
+    focus: fourPoint,
+  });
+  const memo = page.getByRole("heading", { name: "振り返りのメモ" });
+  await memo.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await pause(300);
+  await step(page, {
+    chapter: 12,
+    title: "振り返りを残して、次の見積に生かす",
+    body: "確定のときに、振り返りのメモを残せます。「撤去の人工を多めに見る」のような気づきを、次の見積に生かせます。\n\nこれで体験版は終わりです。原価表 → 見積 → 契約 → 手配 → 日報 → 実行予算 → 予実 → 完工 まで、同じデータがつながっているので、同じことを 2 回入力せずに、工事ごとの粗利まで追えます。",
+    notes: [[memo, "どこで差が出たか、次の見積に生かすこと"]],
+    focus: memo,
   });
 }
 
