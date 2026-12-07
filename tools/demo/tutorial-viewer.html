@@ -38,24 +38,36 @@
   .stage{position:relative;align-self:start;border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.12),0 8px 24px rgba(15,23,42,.08)}
   .stage img{display:block;width:100%;height:auto;aspect-ratio:16/9;user-select:none}
   .shade{position:absolute;inset:0;pointer-events:none}
-  .hot{position:absolute;border:3px solid var(--hot);border-radius:8px;background:rgba(245,158,11,.12);
-    box-shadow:0 0 0 9999px rgba(15,23,42,.28);padding:0;animation:pulse 1.4s ease-in-out infinite}
-  .hot:hover{background:rgba(245,158,11,.25)}
-  .hot.flash{animation:flash .5s ease-in-out 3}
-  @keyframes pulse{0%,100%{outline:0 solid rgba(245,158,11,.5)}50%{outline:8px solid rgba(245,158,11,.25)}}
-  @keyframes flash{50%{background:rgba(245,158,11,.55)}}
-  .tag{position:absolute;transform:translate(-50%,-100%);margin-top:-10px;background:var(--hot);color:#111827;font-size:12px;font-weight:800;
-    padding:4px 10px;border-radius:6px;white-space:nowrap;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.2)}
-  .tag.below{transform:translate(-50%,0);margin-top:10px}
+  /* 次に押す所: まわりを暗くして、そこだけ明るく残す。輪が広がり、指のしるしが「押す」動きをする */
+  .hot{position:absolute;border:4px solid var(--hot);border-radius:10px;background:transparent;padding:0;z-index:1;
+    box-shadow:0 0 0 3px #fff,0 0 0 9999px rgba(15,23,42,.42)}
+  .hot::before,.hot::after{content:"";position:absolute;inset:-4px;border-radius:inherit;pointer-events:none;
+    animation:ring 1.6s ease-out infinite}
+  .hot::after{animation-delay:.8s}
+  .hot:hover{background:rgba(245,158,11,.22)}
+  .hot.flash{animation:flash .45s ease-in-out 3}
+  @keyframes ring{0%{box-shadow:0 0 0 0 rgba(245,158,11,.95)}100%{box-shadow:0 0 0 26px rgba(245,158,11,0)}}
+  @keyframes flash{50%{background:rgba(245,158,11,.6)}}
+  .finger{position:absolute;z-index:3;width:44px;height:44px;margin:-4px 0 0 -6px;pointer-events:none;
+    filter:drop-shadow(0 3px 5px rgba(0,0,0,.45));animation:tap 1.6s ease-in-out infinite}
+  @keyframes tap{0%,100%{transform:translate(16px,16px)}45%,60%{transform:translate(0,0) scale(.9)}}
+  .tag{position:absolute;z-index:3;transform:translate(-50%,-100%);margin-top:-16px;background:var(--hot);color:#111827;font-size:15px;font-weight:800;
+    padding:7px 14px;border-radius:8px;white-space:nowrap;pointer-events:none;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+  .tag::after{content:"";position:absolute;left:50%;top:100%;margin-left:-8px;border:8px solid transparent;border-top-color:var(--hot)}
+  .tag.below{transform:translate(-50%,0);margin-top:16px}
+  .tag.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:var(--hot)}
   /* 狭い押す所(メニュー・行のボタン)は、上の行を隠さないよう横に出す */
-  .tag.right{transform:translate(0,-50%);margin:0 0 0 10px}
-  .tag.left{transform:translate(-100%,-50%);margin:0 0 0 -10px}
+  .tag.right{transform:translate(0,-50%);margin:0 0 0 18px}
+  .tag.right::after{left:auto;right:100%;top:50%;margin:-8px 0 0;border-top-color:transparent;border-right-color:var(--hot)}
+  .tag.left{transform:translate(-100%,-50%);margin:0 0 0 -18px}
+  .tag.left::after{left:100%;top:50%;margin:-8px 0 0;border-top-color:transparent;border-left-color:var(--hot)}
 
   /* 画面の見方(番号つきの説明) */
   .mkbox{position:absolute;border:2px dashed rgba(29,78,216,.75);border-radius:6px;pointer-events:none;transition:background .15s,border-color .15s}
+  .has-hot .mkbox{border-width:1.5px;border-color:rgba(147,197,253,.9);z-index:2}
   .mkbox.on{border-style:solid;border-color:#1d4ed8;background:rgba(29,78,216,.14)}
   .mk{position:absolute;transform:translate(-45%,-45%);width:24px;height:24px;border-radius:50%;background:#1d4ed8;color:#fff;
-    font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none}
+    font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none;z-index:2}
   .notes{margin:14px 0 0;padding:12px 14px;background:#f8fafc;border:1px solid var(--line);border-radius:8px}
   .notes h3{margin:0 0 8px;font-size:13px;color:var(--ink2)}
   .notes ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -67,7 +79,10 @@
   .chap{font-size:12px;font-weight:800;color:var(--blue)}
   .panel h2{margin:4px 0 12px;font-size:20px;line-height:1.45}
   .panel .body p{margin:0 0 10px;font-size:15px;line-height:1.85;color:var(--ink2)}
-  .todo{margin-top:14px;display:flex;gap:10px;align-items:flex-start;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;font-size:14px;font-weight:700;line-height:1.6}
+  .todo{margin-top:14px;display:flex;gap:10px;align-items:flex-start;background:#fffbeb;border:2px solid var(--hot);border-radius:10px;padding:12px 14px;font-size:15.5px;font-weight:800;line-height:1.6;width:100%;text-align:left;color:var(--ink)}
+  .todo[hidden]{display:none} /* display:flex が hidden を打ち消すので、明示する */
+  .todo small{display:block;font-size:12px;font-weight:800;color:#b45309;margin-bottom:2px}
+  .todo:hover{background:#fef3c7}
   .todo svg{flex:none;margin-top:2px}
   .todo.nudge{animation:flash .5s ease-in-out 2}
   .nav{display:flex;gap:10px;margin-top:18px}
@@ -98,7 +113,7 @@
   <div class="card">
     <div class="kicker">さくら株式会社さま向け 体験版</div>
     <h2 id="start-title">SAKURA OS を、<br>見積から日報まで触ってみる</h2>
-    <p>実際の画面の写真で作った体験版です。<strong>オレンジに光っている所を押す</strong>と、次の画面に進みます。<strong>青い番号</strong>は画面の見方で、右の説明と対応しています。約 10 分で、仕事の流れをひと通り体験できます。</p>
+    <p>実際の画面の写真で作った体験版です。<strong>オレンジの枠で囲まれ、指のしるしが指している所を押す</strong>と、次の画面に進みます(まわりは少し暗くなります)。<strong>青い番号</strong>は画面の見方で、右の説明と対応しています。約 10 分で、仕事の流れをひと通り体験できます。</p>
     <ol id="start-chapters"></ol>
     <p class="note">※ 写真で作っているので、文字の入力はできません(押すと、入力したあとの画面に進みます)。<br>
       ※ お客様名・工事名・金額は、デモ用の例です。<br>
@@ -139,10 +154,10 @@
       <h3>画面の見方(写真の番号と同じ)</h3>
       <ol id="notes-list"></ol>
     </div>
-    <div class="todo" id="todo">
+    <button class="todo" id="todo" type="button" title="押すと、写真の中の押す所を光らせます">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74"/><path d="M14 10.5a2 2 0 0 1 4 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-5.2-3l-1.6-2.8a1.5 1.5 0 0 1 2.6-1.5L8 14.5"/></svg>
-      <span id="todo-text"></span>
-    </div>
+      <span><small>次に押す所(写真の中の、オレンジの枠)</small><span id="todo-text"></span></span>
+    </button>
     <div class="nav">
       <button class="btn" id="prev" type="button">戻る</button>
       <button class="btn primary" id="next" type="button">次へ</button>
@@ -208,6 +223,7 @@ const TUTORIAL = /*__TUTORIAL_DATA__*/null;
 
     // 画面の見方
     $("shade").replaceChildren();
+    $("shade").classList.toggle("has-hot", !!s.box);
     const notes = s.notes || [];
     $("notes").hidden = notes.length === 0;
     $("notes-list").replaceChildren();
@@ -266,7 +282,15 @@ const TUTORIAL = /*__TUTORIAL_DATA__*/null;
         if (s.box.y < 0.09) { tag.classList.add("below"); tag.style.top = `${(s.box.y + s.box.h) * 100}%`; }
         else tag.style.top = `${s.box.y * 100}%`;
       }
-      $("shade").append(hot, tag);
+      // 指のしるし: 押す所の右下寄りを指して、押す動きをくり返す
+      const finger = document.createElement("div");
+      finger.className = "finger";
+      finger.setAttribute("aria-hidden", "true");
+      finger.innerHTML = '<svg viewBox="0 0 24 24" width="44" height="44"><path d="M4 3l7.5 17 2.3-6.7L20.5 11z" fill="#fff" stroke="#0f172a" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+      finger.style.left = `${(s.box.x + s.box.w - Math.min(s.box.w * 0.3, 0.02)) * 100}%`;
+      finger.style.top = `${(s.box.y + s.box.h * 0.55) * 100}%`;
+      $("shade").prepend(hot);
+      $("shade").append(tag, finger);
       $("todo").hidden = false;
       $("todo-text").textContent = s.action || "光っている所を押してください";
       $("next").textContent = "次へ";
@@ -278,10 +302,24 @@ const TUTORIAL = /*__TUTORIAL_DATA__*/null;
     if (steps[i + 1]) new Image().src = steps[i + 1].img;
   }
 
+  /** 押す所がブラウザの外にあるときは、見える所まで動かす(小さい画面・縦長の表示のとき) */
+  function showHot() {
+    const hot = document.querySelector(".hot");
+    if (!hot) return;
+    const r = hot.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) hot.scrollIntoView({ block: "center" });
+  }
+  function flashHot() {
+    const hot = document.querySelector(".hot");
+    if (!hot) return;
+    showHot();
+    hot.classList.remove("flash"); void hot.offsetWidth; hot.classList.add("flash");
+  }
   function go(n) {
     i = Math.max(0, Math.min(steps.length - 1, n));
     render();
     window.scrollTo({ top: 0 });
+    showHot();
   }
   function next() {
     if (i === steps.length - 1) { $("end").hidden = false; $("again").focus(); return; }
@@ -292,11 +330,11 @@ const TUTORIAL = /*__TUTORIAL_DATA__*/null;
 
   // 光っていない所を押したら、押す所を知らせる
   $("stage").addEventListener("click", () => {
-    const hot = document.querySelector(".hot");
-    if (!hot) return;
-    hot.classList.remove("flash"); void hot.offsetWidth; hot.classList.add("flash");
+    if (!document.querySelector(".hot")) return;
+    flashHot();
     $("todo").classList.remove("nudge"); void $("todo").offsetWidth; $("todo").classList.add("nudge");
   });
+  $("todo").addEventListener("click", flashHot);
   $("next").addEventListener("click", next);
   $("prev").addEventListener("click", () => go(i - 1));
   $("begin").addEventListener("click", () => { $("start").hidden = true; go(0); (document.querySelector(".hot") || $("next")).focus(); });
