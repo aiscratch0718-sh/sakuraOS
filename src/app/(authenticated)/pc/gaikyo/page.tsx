@@ -1,7 +1,7 @@
 import { requireSession } from "@/server/auth/session";
 import { redirect } from "next/navigation";
 import { GaikyoClient } from "./GaikyoClient";
-import { MOCK_PROJECTS } from "../projects/_data/mock-projects";
+import { SAMPLE_PROJECTS } from "../projects/_data/sample-projects";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  *  - 中央 9 col: 月別 bar chart + 案件別 table + ページネーション
  *  - 右 3 col: 選択中案件詳細(利益 / 工期 / 案件情報 / 印刷)
  *
- * MASTER-PLAN P6-04 の mock-driven デモ版。
+ * MASTER-PLAN P6-04 の mock-driven デモ版(見本の数字は sample-projects.ts。デモの案件と同じ内容にそろえてある)。
  * 本実装 P6-04-data では Supabase の construction_overview テーブルから
  * 集計データを取得し、recalculate_construction_overview() RPC で再計算。
  *
@@ -25,5 +25,5 @@ export default async function GaikyoPage() {
     redirect("/pc/home");
   }
 
-  return <GaikyoClient projects={MOCK_PROJECTS} />;
+  return <GaikyoClient projects={SAMPLE_PROJECTS} />;
 }

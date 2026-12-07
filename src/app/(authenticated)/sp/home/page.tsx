@@ -1,6 +1,6 @@
 import { requireSession } from "@/server/auth/session";
 import { SpHomeClient } from "./SpHomeClient";
-import { MOCK_PROJECTS } from "../../pc/projects/_data/mock-projects";
+import { SAMPLE_PROJECTS } from "../../pc/projects/_data/sample-projects";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export default async function SpHomePage() {
   const session = await requireSession();
   const todayProject =
-    MOCK_PROJECTS.find((p) => p.status === "active") ?? MOCK_PROJECTS[0];
+    SAMPLE_PROJECTS.find((p) => p.status === "active") ?? SAMPLE_PROJECTS[0];
 
   return (
     <SpHomeClient

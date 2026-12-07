@@ -19,12 +19,12 @@ import {
   X,
 } from "lucide-react";
 
+/** 見本の案件。デモの工事中の案件(pc/projects/_data/sample-projects.ts)と同じ名前・住所にそろえている */
 const PROJECTS = [
-  { id: "p1", name: "仙台駅前ビル給排水改修" },
-  { id: "p2", name: "泉中央マンション給湯設備" },
-  { id: "p3", name: "石巻市商業施設配管更新" },
-  { id: "p4", name: "多賀城市物流倉庫排水工事" },
-  { id: "p5", name: "名取市マンション改修工事" },
+  { id: "p3", name: "仙台工場 冷却水配管更新工事", address: "宮城県仙台市宮城野区港 3丁目" },
+  { id: "p4", name: "多賀城工場 プロセス配管工事", address: "宮城県多賀城市栄 2丁目" },
+  { id: "p5", name: "岩沼工場 給水配管増設工事", address: "宮城県岩沼市下野郷" },
+  { id: "p6", name: "グランメゾン八幡 共用部排水立管更新", address: "宮城県仙台市青葉区八幡" },
 ];
 
 const WORK_CATEGORIES = [
@@ -64,14 +64,13 @@ const TIPS = [
   "作業内容は具体的に入力すると、後工程の分析に役立ちます",
   "開始・終了時刻は正確に入力しましょう",
   "写真は工程がわかる角度で撮影しましょう",
-  "1回の送信で日報・原価・工事概況・XPに反映されます",
+  "1回の送信で日報・原価・工事概況に反映されます",
 ];
 
 const REFLECT_TARGETS = [
   { label: "日報", color: "bg-blue-100 text-blue-700" },
   { label: "原価", color: "bg-orange-100 text-orange-700" },
   { label: "工事概況", color: "bg-red-100 text-red-700" },
-  { label: "XP", color: "bg-violet-100 text-violet-700" },
 ];
 
 export function Report3InputForm() {
@@ -93,8 +92,8 @@ export function Report3InputForm() {
     "給水主管の本設および分岐部の継手作業を実施。明日は圧力試験予定。",
   );
 
-  const projectName =
-    PROJECTS.find((p) => p.id === projectId)?.name ?? PROJECTS[0]!.name;
+  const project = PROJECTS.find((p) => p.id === projectId) ?? PROJECTS[0]!;
+  const projectName = project.name;
 
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-slate-50">
@@ -113,7 +112,7 @@ export function Report3InputForm() {
               REPORT3入力
             </h1>
             <p className="mt-0.5 text-[12px] text-slate-600">
-              現場での作業内容や時間、写真を入力し、日報・原価・工事概況・XP に反映します。
+              現場での作業内容や時間、写真を入力し、日報・原価・工事概況に反映します。
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -375,7 +374,7 @@ export function Report3InputForm() {
                     {projectName}
                   </div>
                   <div className="truncate text-[10px] text-slate-500">
-                    宮城県仙台市青葉区中央〇丁目〇番〇号
+                    {project.address}
                   </div>
                 </div>
               </div>
@@ -383,7 +382,7 @@ export function Report3InputForm() {
                 <SiteInfoRow
                   icon={<HardHat className="h-3.5 w-3.5 text-slate-400" />}
                   label="現場リーダー"
-                  value="田中 一郎"
+                  value="未設定"
                 />
                 <SiteInfoRow
                   icon={<MapPin className="h-3.5 w-3.5 text-slate-400" />}
@@ -459,7 +458,7 @@ export function Report3InputForm() {
           </Link>
           <div className="flex items-center gap-2 text-[12px] text-slate-500">
             <span className="hidden md:inline">
-              送信すると、日報・原価・工事概況・XP にデータが反映されます。
+              送信すると、日報・原価・工事概況にデータが反映されます。
             </span>
             <button
               type="button"

@@ -13,108 +13,33 @@ import {
   Wrench,
 } from "lucide-react";
 import { MetricCard, CardSection, PageHeader } from "@/components/ui";
-import type { ProjectRow } from "../projects/_data/mock-projects";
+import { sampleFinance, sampleMonthly, type SampleFinance, type SampleProject } from "../projects/_data/sample-projects";
 
 /* ============================================================
    設定 / 定数
    ============================================================ */
 
-/** 工種ごとの想定原価率(売上に対する比率) */
-const COST_RATE_BY_WORKTYPE: Record<string, number> = {
-  給排水工事: 0.62,
-  給湯設備工事: 0.58,
-  排水管工事: 0.65,
-  配管点検工事: 0.45,
-  改修工事: 0.7,
-  ガス配管工事: 0.6,
-};
+/** 見本の案件の工期(2026/10 〜 2027/1)に合わせた月 */
+const MONTH_LABELS = ["2026/9", "2026/10", "2026/11", "2026/12", "2027/1"];
+const PERIOD_LABEL = "2026/9 〜 2027/1";
+/** これより利益率が低い案件を「低利益案件」に出す(%) */
+const LOW_MARGIN_PCT = 20;
 
-const DEFAULT_COST_RATE = 0.65;
-
-const MONTH_LABELS = [
-  "2026/1",
-  "2026/2",
-  "2026/3",
-  "2026/4",
-  "2026/5",
-  "2026/6",
-  "2026/7",
-  "2026/8",
-  "2026/9",
-];
-
-/* ============================================================
-   純粋関数: 案件 → 原価メトリクス
-   ============================================================ */
-
-type CostMetrics = {
-  revenue: number; // 売上(進捗ベース計上)
-  cost: number; // 原価
-  profit: number; // 利益
-  marginPct: number; // 利益率(%)
-  costRate: number; // 原価率(0-1)
-};
-
-/**
- * 1 案件 → 売上 / 原価 / 利益 / 利益率 を導出。
- * 売上 = 受注金額 × 進捗率 / 原価 = 売上 × 工種別原価率
- */
-function deriveCostMetrics(project: ProjectRow): CostMetrics {
-  const costRate = COST_RATE_BY_WORKTYPE[project.workType] ?? DEFAULT_COST_RATE;
-  const revenue = Math.floor(project.contractYen * (project.progressPct / 100));
-  const cost = Math.floor(revenue * costRate);
-  const profit = revenue - cost;
-  const marginPct = revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0;
-  return { revenue, cost, profit, marginPct, costRate };
-}
-
-/**
- * 月次データの擬似生成。
- * 各案件の startedAt〜dueAt にわたって売上を均等配分し、月別 sum を計算。
- */
-function generateMonthlyData(
-  projects: ProjectRow[],
-  months: string[],
-): Array<{ month: string; revenue: number; cost: number; profit: number }> {
-  return months.map((m, idx) => {
-    // mock seed: project.id ハッシュ + 月 index で決定的に変動
-    const result = projects.reduce(
-      (acc, p) => {
-        const metrics = deriveCostMetrics(p);
-        const idNum = parseInt(p.id.replace(/\D/g, ""), 10) || 1;
-        // 月ごとの分配:山なりにする(中央月で多め)
-        const variance = 0.6 + 0.8 * Math.abs(Math.sin((idx + idNum) * 0.7));
-        const revShare = metrics.revenue / 9; // 9 ヶ月分配
-        const costShare = metrics.cost / 9;
-        return {
-          revenue: acc.revenue + Math.floor(revShare * variance),
-          cost: acc.cost + Math.floor(costShare * variance),
-        };
-      },
-      { revenue: 0, cost: 0 },
-    );
-    return {
-      month: m,
-      revenue: result.revenue,
-      cost: result.cost,
-      profit: result.revenue - result.cost,
-    };
-  });
-}
+type CostMetrics = SampleFinance;
 
 /* ============================================================
    メインクライアントコンポーネント
    ============================================================ */
 
-export function CostManagementClient({ projects }: { projects: ProjectRow[] }) {
-  const [periodLabel, setPeriodLabel] = useState("2026/1 〜 2026/9");
+export function CostManagementClient({ projects }: { projects: SampleProject[] }) {
+  const [periodLabel, setPeriodLabel] = useState(PERIOD_LABEL);
 
   // 案件別メトリクス
   const projectMetrics = useMemo(
     () =>
       projects.map((p) => ({
         project: p,
-        ...deriveCostMetrics(p),
+        ...sampleFinance(p),
       })),
     [projects],
   );
@@ -130,7 +55,7 @@ export function CostManagementClient({ projects }: { projects: ProjectRow[] }) {
 
   // 月次データ
   const monthlyData = useMemo(
-    () => generateMonthlyData(projects, MONTH_LABELS),
+    () => sampleMonthly(projects, MONTH_LABELS),
     [projects],
   );
 
@@ -143,6 +68,18 @@ export function CostManagementClient({ projects }: { projects: ProjectRow[] }) {
         .slice(0, 5),
     [projectMetrics],
   );
+
+  // 工種ごとの利益率(見本の案件を工種でまとめる)
+  const workTypeMargins = useMemo(() => {
+    const byType = new Map<string, { revenue: number; profit: number }>();
+    for (const m of projectMetrics) {
+      const cur = byType.get(m.project.workType) ?? { revenue: 0, profit: 0 };
+      byType.set(m.project.workType, { revenue: cur.revenue + m.revenue, profit: cur.profit + m.profit });
+    }
+    return [...byType.entries()].map(
+      ([wt, v]) => [wt, v.revenue > 0 ? Math.round((v.profit / v.revenue) * 1000) / 10 : 0] as const,
+    );
+  }, [projectMetrics]);
 
   // 案件別 table data(売上昇順)
   const tableData = useMemo(
@@ -157,7 +94,7 @@ export function CostManagementClient({ projects }: { projects: ProjectRow[] }) {
         breadcrumbs={[{ label: "SAKURA OS" }, { label: "原価管理" }]}
         icon={Calculator}
         title="原価管理"
-        subtitle="現場別の売上・原価・利益を月次で集計します"
+        subtitle="受注した工事の売上・原価・利益の見込み(見本の数字)"
         actions={
           <>
             <select
@@ -166,10 +103,7 @@ export function CostManagementClient({ projects }: { projects: ProjectRow[] }) {
               aria-label="集計期間"
               className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
-              <option>2026/1 〜 2026/9</option>
-              <option>2026/Q1</option>
-              <option>2026/Q2</option>
-              <option>2026 年度</option>
+              <option>{PERIOD_LABEL}</option>
             </select>
             <button
               type="button"
@@ -241,7 +175,7 @@ export function CostManagementClient({ projects }: { projects: ProjectRow[] }) {
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] text-slate-600">
                     <th scope="col" className="px-2 py-1.5 text-left font-medium">案件名 / 工種</th>
                     <th scope="col" className="px-2 py-1.5 text-right font-medium">受注金額</th>
-                    <th scope="col" className="px-2 py-1.5 text-right font-medium">売上(計上)</th>
+                    <th scope="col" className="px-2 py-1.5 text-right font-medium">売上(見込み)</th>
                     <th scope="col" className="px-2 py-1.5 text-right font-medium">原価</th>
                     <th scope="col" className="px-2 py-1.5 text-right font-medium">利益</th>
                     <th scope="col" className="px-2 py-1.5 text-left font-medium">利益率</th>
@@ -330,10 +264,10 @@ export function CostManagementClient({ projects }: { projects: ProjectRow[] }) {
           </CardSection>
 
           {/* 警告:低利益案件 */}
-          <CardSection title="低利益案件" icon={AlertTriangle}>
+          <CardSection title={`低利益案件(利益率 ${LOW_MARGIN_PCT}% 未満)`} icon={AlertTriangle}>
             <ul className="flex flex-col gap-1.5">
               {projectMetrics
-                .filter((m) => m.revenue > 0 && m.marginPct < 30)
+                .filter((m) => m.revenue > 0 && m.marginPct < LOW_MARGIN_PCT)
                 .slice(0, 4)
                 .map((m) => (
                   <li
@@ -350,7 +284,7 @@ export function CostManagementClient({ projects }: { projects: ProjectRow[] }) {
                     <span className="text-[10px] font-semibold text-rose-700">{m.marginPct}%</span>
                   </li>
                 ))}
-              {projectMetrics.filter((m) => m.revenue > 0 && m.marginPct < 30).length === 0 && (
+              {projectMetrics.filter((m) => m.revenue > 0 && m.marginPct < LOW_MARGIN_PCT).length === 0 && (
                 <li className="rounded-md bg-emerald-50 px-2 py-2 text-center text-[11px] text-emerald-700">
                   低利益案件なし
                 </li>
@@ -361,8 +295,7 @@ export function CostManagementClient({ projects }: { projects: ProjectRow[] }) {
           {/* 工種別 利益率(凡例) */}
           <CardSection title="工種別 利益率" icon={PieChart}>
             <ul className="flex flex-col gap-1.5">
-              {Object.entries(COST_RATE_BY_WORKTYPE).map(([wt, cr]) => {
-                const marginPct = Math.round((1 - cr) * 1000) / 10;
+              {workTypeMargins.map(([wt, marginPct]) => {
                 return (
                   <li
                     key={wt}
@@ -465,7 +398,7 @@ function MonthlyBarChart({
   const innerW = W - PAD.l - PAD.r;
   const innerH = H - PAD.t - PAD.b;
   const maxValue = Math.max(1, ...data.map((d) => d.revenue));
-  const niceMax = Math.ceil(maxValue / 5_000_000) * 5_000_000;
+  const niceMax = Math.ceil(maxValue / 1_000_000) * 1_000_000;
 
   // X 軸: 月数で等分
   const groupWidth = innerW / data.length;

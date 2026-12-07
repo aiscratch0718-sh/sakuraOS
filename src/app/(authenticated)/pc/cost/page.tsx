@@ -1,7 +1,7 @@
 import { requireSession } from "@/server/auth/session";
 import { redirect } from "next/navigation";
 import { CostManagementClient } from "./CostManagementClient";
-import { MOCK_PROJECTS } from "../projects/_data/mock-projects";
+import { SAMPLE_PROJECTS } from "../projects/_data/sample-projects";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
  *
  * 売上情報は経営層限定 (office/ceo/system) でアクセス。
  *
+ * いまは見本の数字(sample-projects.ts。デモの案件と同じ内容にそろえてある)。
+ *
  * TODO(P12-08-data): 実 Supabase の cost_items / projects テーブル連携、
  * Server Action での原価入力。
  * TODO(P12-08-decimal): 金額計算を decimal.js に置換。
@@ -28,5 +30,5 @@ export default async function CostPage() {
     redirect("/pc/home");
   }
 
-  return <CostManagementClient projects={MOCK_PROJECTS} />;
+  return <CostManagementClient projects={SAMPLE_PROJECTS} />;
 }

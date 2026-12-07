@@ -9,7 +9,6 @@ import {
   MapPin,
   Calendar,
   User,
-  Phone,
   Clock,
   LogIn,
   LogOut,
@@ -170,14 +169,8 @@ export function SpHomeClient({
               <span className="truncate text-slate-600">{project.leader}</span>
             </li>
             <li className="flex items-center gap-1.5">
-              <Phone className="h-3 w-3 text-slate-400" aria-hidden />
-              <Link
-                href="tel:022-XXX-XXXX"
-                className="text-blue-600 underline"
-                aria-label="現場に電話"
-              >
-                022-XXX-XXXX
-              </Link>
+              <Building2 className="h-3 w-3 text-slate-400" aria-hidden />
+              <span className="truncate text-slate-600">{project.customer}</span>
             </li>
           </ul>
         </section>

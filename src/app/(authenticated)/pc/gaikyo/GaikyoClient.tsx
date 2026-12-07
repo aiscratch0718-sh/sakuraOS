@@ -19,39 +19,19 @@ import {
   FileText,
 } from "lucide-react";
 import { MetricCard, CardSection, PageHeader } from "@/components/ui";
-import type { ProjectRow } from "../projects/_data/mock-projects";
+import { sampleFinance, sampleMonthly, type SampleFinance, type SampleProject } from "../projects/_data/sample-projects";
 import { STATUS_META } from "../projects/_data/mock-projects";
 
 /* ============================================================
    設定 / 定数
    ============================================================ */
 
-/** 工種別原価率(原価管理画面と共通の数値) */
-const COST_RATE_BY_WORKTYPE: Record<string, number> = {
-  給排水工事: 0.62,
-  給湯設備工事: 0.58,
-  排水管工事: 0.65,
-  配管点検工事: 0.45,
-  改修工事: 0.7,
-  ガス配管工事: 0.6,
-};
-
-const DEFAULT_COST_RATE = 0.65;
-
+/** 2026 年度(4 月〜翌 3 月) */
 const MONTHS_12 = [
-  "2025/06",
-  "2025/07",
-  "2025/08",
-  "2025/09",
-  "2025/10",
-  "2025/11",
-  "2025/12",
-  "2026/01",
-  "2026/02",
-  "2026/03",
-  "2026/04",
-  "2026/05",
+  "2026/04", "2026/05", "2026/06", "2026/07", "2026/08", "2026/09",
+  "2026/10", "2026/11", "2026/12", "2027/01", "2027/02", "2027/03",
 ];
+const PERIOD_LABEL = "2026 年度(2026/04 〜 2027/03)";
 
 const PAGE_SIZE = 8;
 
@@ -59,56 +39,14 @@ const PAGE_SIZE = 8;
    純粋関数
    ============================================================ */
 
-type CostMetrics = {
-  revenue: number;
-  cost: number;
-  profit: number;
-  marginPct: number;
-};
-
-/** 1 案件 → 売上 / 原価 / 利益 / 利益率 */
-function deriveCostMetrics(project: ProjectRow): CostMetrics {
-  const costRate = COST_RATE_BY_WORKTYPE[project.workType] ?? DEFAULT_COST_RATE;
-  const revenue = Math.floor(project.contractYen * (project.progressPct / 100));
-  const cost = Math.floor(revenue * costRate);
-  const profit = revenue - cost;
-  const marginPct = revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0;
-  return { revenue, cost, profit, marginPct };
-}
-
-/** 月次データ(全 12 ヶ月、山なり分配) */
-function generateMonthlyData(
-  projects: ProjectRow[],
-  months: string[],
-): Array<{ month: string; revenue: number; cost: number; profit: number }> {
-  return months.map((m, idx) => {
-    const result = projects.reduce(
-      (acc, p) => {
-        const metrics = deriveCostMetrics(p);
-        const idNum = parseInt(p.id.replace(/\D/g, ""), 10) || 1;
-        const variance = 0.6 + 0.8 * Math.abs(Math.sin((idx + idNum) * 0.7));
-        return {
-          revenue: acc.revenue + Math.floor((metrics.revenue / 12) * variance),
-          cost: acc.cost + Math.floor((metrics.cost / 12) * variance),
-        };
-      },
-      { revenue: 0, cost: 0 },
-    );
-    return {
-      month: m,
-      revenue: result.revenue,
-      cost: result.cost,
-      profit: result.revenue - result.cost,
-    };
-  });
-}
+type CostMetrics = SampleFinance;
 
 /* ============================================================
    メインコンポーネント
    ============================================================ */
 
-export function GaikyoClient({ projects }: { projects: ProjectRow[] }) {
-  const [periodLabel, setPeriodLabel] = useState("2025/06 〜 2026/05");
+export function GaikyoClient({ projects }: { projects: SampleProject[] }) {
+  const [periodLabel, setPeriodLabel] = useState(PERIOD_LABEL);
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<string>(projects[0]?.id ?? "");
 
@@ -117,7 +55,7 @@ export function GaikyoClient({ projects }: { projects: ProjectRow[] }) {
     () =>
       projects.map((p) => ({
         project: p,
-        ...deriveCostMetrics(p),
+        ...sampleFinance(p),
       })),
     [projects],
   );
@@ -133,7 +71,7 @@ export function GaikyoClient({ projects }: { projects: ProjectRow[] }) {
 
   // 月次データ
   const monthlyData = useMemo(
-    () => generateMonthlyData(projects, MONTHS_12),
+    () => sampleMonthly(projects, MONTHS_12),
     [projects],
   );
 
@@ -160,7 +98,7 @@ export function GaikyoClient({ projects }: { projects: ProjectRow[] }) {
         breadcrumbs={[{ label: "SAKURA OS" }, { label: "工事概況表" }]}
         icon={ClipboardList}
         title="工事概況表"
-        subtitle="全社の売上・原価・利益・進捗を月次で集計します"
+        subtitle="受注した工事の売上・原価・利益の見込み(見本の数字)"
         actions={
           <>
             <select
@@ -169,10 +107,7 @@ export function GaikyoClient({ projects }: { projects: ProjectRow[] }) {
               aria-label="集計期間"
               className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
-              <option>2025/06 〜 2026/05</option>
-              <option>2026 年度</option>
-              <option>2025 年度</option>
-              <option>四半期</option>
+              <option>{PERIOD_LABEL}</option>
             </select>
             <button
               type="button"
@@ -452,7 +387,7 @@ function MonthlyBarChart({
   const innerW = W - PAD.l - PAD.r;
   const innerH = H - PAD.t - PAD.b;
   const maxValue = Math.max(1, ...data.map((d) => d.revenue));
-  const niceMax = Math.ceil(maxValue / 50_000_000) * 50_000_000;
+  const niceMax = Math.ceil(maxValue / 1_000_000) * 1_000_000;
 
   const groupWidth = innerW / data.length;
   const barWidth = groupWidth / 4;
@@ -565,7 +500,7 @@ function MonthlyBarChart({
 function ProjectDetailPanel({
   data,
 }: {
-  data: { project: ProjectRow } & CostMetrics;
+  data: { project: SampleProject } & CostMetrics;
 }) {
   const { project, revenue, cost, profit, marginPct } = data;
   const meta = STATUS_META[project.status];
