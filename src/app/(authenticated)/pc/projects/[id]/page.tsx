@@ -169,7 +169,7 @@ export default async function EditProjectPage({
       <section className="panel-pad mb-4">
         <h2 className="panel-title">
           <Calculator className="h-4 w-4 text-slate-500" aria-hidden />
-          <span>実行予算</span>
+          <span>実行予算・施工中の予実</span>
         </h2>
         <div className="flex flex-wrap items-center gap-3 text-[12px]">
           <Link
@@ -178,7 +178,13 @@ export default async function EditProjectPage({
           >
             実行予算を開く
           </Link>
-          <span className="text-ink-2">受注した見積の積算を引き継いで、見積時と並べて見直し、版として確定します。</span>
+          <Link
+            href={`/pc/projects/${id}/actuals`}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-bold text-navy hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            予実を開く
+          </Link>
+          <span className="text-ink-2">実行予算は、受注した見積の積算を引き継いで作ります。予実は、発生済みの原価と残りの見込みから、完成時の粗利を出します。</span>
         </div>
       </section>
 
