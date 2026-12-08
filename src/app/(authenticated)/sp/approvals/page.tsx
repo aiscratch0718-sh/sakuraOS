@@ -66,10 +66,11 @@ export default async function SpApprovalsPage() {
                   {userName}
                 </div>
                 <div className="text-[12px] text-ink-2 mb-3">{projectName}</div>
-                <div className="flex gap-2">
+                {/* 折り返しあり: 差戻しの理由の欄は、開くとボタンの下の段に幅いっぱいで出る */}
+                <div className="flex flex-wrap gap-2">
                   <Link
                     href={`/sp/report3/${r.id}`}
-                    className="flex-1 btn-ghost py-2 text-center text-[12px]"
+                    className="flex-1 btn-ghost py-2 flex items-center justify-center text-[12px] whitespace-nowrap"
                   >
                     詳細
                   </Link>

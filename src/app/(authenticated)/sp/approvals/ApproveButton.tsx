@@ -27,7 +27,7 @@ export function ApproveButton({ entryId }: { entryId: string }) {
         type="button"
         onClick={handleClick}
         disabled={isPending}
-        className="btn-teal w-full py-2.5 text-[13px] font-bold"
+        className="btn-teal w-full px-2 py-2.5 text-[13px] font-bold whitespace-nowrap"
       >
         {isPending ? "処理中..." : "承認する"}
       </button>
