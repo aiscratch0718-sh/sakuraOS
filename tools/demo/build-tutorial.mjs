@@ -17,7 +17,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { BASE, BASE_DATE, OUT, PREP, ROOT, SHOW_PHONE_DONE, SIZE, addDays, field, md, phonePageHtml, signIn } from "./demo-lib.mjs";
+import { BASE, BASE_DATE, OUT, PREP, ROOT, SIZE, addDays, field, md, phonePageHtml, signIn } from "./demo-lib.mjs";
 
 const CHAPTERS = ["ホーム", "原価表", "見積作成", "見積書", "契約書", "案件", "手配", "現場のスマホ", "事務所で確認", "実行予算", "施工中の予実", "追加工事の台帳", "完工の比較"];
 const steps = [];
@@ -503,13 +503,18 @@ async function run(page) {
     action: "「提出する」を押す",
   });
   await submit.click();
-  await page.waitForFunction(() => !document.querySelector("#phone")?.contentWindow?.location.pathname.includes("/report3/new"), null, { timeout: 30_000 });
-  await page.evaluate(SHOW_PHONE_DONE, "多賀城工場 プロセス配管工事・9.5 時間");
-  await pause(300);
+  // 提出のあとは、本物の画面(出した日報の画面と「日報を提出しました」)をそのまま撮る
+  const submitted = phone.getByRole("status").filter({ hasText: "日報を提出しました" });
+  await submitted.waitFor({ timeout: 30_000 });
+  await pause(400);
   await step(page, {
     chapter: 7,
     title: "日報が、すぐ事務所に届く",
-    body: "送った日報は、その場で事務所のパソコンに届きます。紙の日報を集めて打ち直す手間がなくなります。\n事務所の画面に戻って確かめましょう。",
+    body: "提出すると、出した日報の内容がそのまま出ます。この時点で、事務所のパソコンにも届いています。紙の日報を集めて打ち直す手間がなくなります。\n事務所の画面に戻って確かめましょう。",
+    notes: [
+      [submitted, "提出できたことのお知らせ"],
+      [phone.getByText("要承認", { exact: true }).first(), "いまの状態。8 時間を超えたので、承認待ちに入りました"],
+    ],
   });
 
   // ---------- 9. 事務所で確認 ----------
