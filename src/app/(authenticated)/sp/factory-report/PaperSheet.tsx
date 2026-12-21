@@ -169,13 +169,14 @@ export function PaperSheet({
   /** 用紙の記入例と同じ、書き方の見本(日報の行には数えない) */
   const example = processes[0];
   const tap = (on: boolean) =>
-    `flex min-h-[46px] w-full items-center justify-center px-1.5 text-[14px] font-bold ${on ? "bg-amber-bg text-navy ring-2 ring-inset ring-amber" : "text-navy"}`;
+    `flex min-h-[46px] w-full items-center justify-center px-1.5 text-[14px] font-bold md:min-h-[50px] lg:min-h-[46px] ${on ? "bg-amber-bg text-navy ring-2 ring-inset ring-amber" : "text-navy"}`;
   const isOn = (row: number, field: Field) => active?.row === row && active.field === field;
 
   return (
     <div>
       <div className="relative overflow-x-auto rounded-btn border border-navy/40 bg-white">
-        <table className="w-full min-w-[50rem] border-collapse">
+        {/* タブレット: 縦向きは少し縮めて 1 画面に収め、横向きは拡大して文字とマスを大きくする */}
+        <table className="w-full min-w-[50rem] border-collapse md:[zoom:0.9] lg:[zoom:1.2]">
           <thead>
             <tr className="bg-navy text-[12px] text-white">
               {["No", "開始", "終了", "工番", "工程No", "作業内容", "作業量", "単位", "作業区分(1 つに○)", "突発", "メモ"].map((h) => (
@@ -275,7 +276,7 @@ export function PaperSheet({
                       aria-pressed={r.unexpected}
                       aria-label={`${label} の突発`}
                       onClick={() => setRow(i, { unexpected: !r.unexpected }, null)}
-                      className="flex min-h-[46px] w-full items-center justify-center text-[18px] font-bold text-amber"
+                      className="flex min-h-[46px] w-full items-center justify-center text-[18px] font-bold text-amber md:min-h-[50px] lg:min-h-[46px]"
                     >
                       {r.unexpected ? "○" : ""}
                     </button>

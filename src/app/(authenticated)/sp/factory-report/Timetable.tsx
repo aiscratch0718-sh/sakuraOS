@@ -144,14 +144,14 @@ export function Timetable({
   return (
     <div className="space-y-3">
       {/* 作業を選ぶ欄は、時間割を見ている間だけ上に付いてくる */}
-      <div className="space-y-3">
-      <div className="sticky top-0 z-10 -mx-1 rounded-btn border-2 border-navy/40 bg-white p-2.5 shadow-md">
+      <div className="space-y-3 md:grid md:grid-cols-[17rem_1fr] md:items-start md:gap-4 md:space-y-0">
+      <div className="sticky top-0 z-10 -mx-1 md:top-2 md:mx-0 rounded-btn border-2 border-navy/40 bg-white p-2.5 shadow-md">
         <div className="mb-1.5 flex items-center gap-2">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-navy text-[12px] font-extrabold text-white">1</span>
           <span className="text-[14px] font-extrabold text-navy">作業を選ぶ</span>
           <span className="text-[11px] text-ink-3">{brush ? `いま: ${brush.label}` : "まだ選んでいません"}</span>
         </div>
-        <div role="group" aria-label="作業を選ぶ" className="grid grid-cols-3 gap-1.5">
+        <div role="group" aria-label="作業を選ぶ" className="grid grid-cols-3 gap-1.5 md:grid-cols-2">
           {brushes.map((b) => {
             const on = brushKey === b.key;
             const tone = b.cell ? (on ? BRUSH_ON[b.cell.category] : FILL[b.cell.category]) : on ? "border-ink bg-ink text-white" : "border-line bg-graybg text-ink-2";
@@ -162,9 +162,9 @@ export function Timetable({
                 data-brush={b.key}
                 aria-pressed={on}
                 onClick={() => setBrushKey(on ? null : b.key)}
-                className={`flex min-h-[46px] flex-col items-center justify-center rounded-btn border-2 px-1 text-center leading-tight ${tone}`}
+                className={`flex min-h-[46px] flex-col items-center justify-center rounded-btn border-2 px-1 text-center leading-tight md:min-h-[54px] ${tone}`}
               >
-                <span className="inline-flex items-center gap-1 text-[13px] font-extrabold">
+                <span className="inline-flex items-center gap-1 text-[13px] font-extrabold md:text-[15px]">
                   {b.key === "erase" && <Eraser aria-hidden className="h-4 w-4" />}
                   {b.label}
                 </span>
@@ -187,7 +187,7 @@ export function Timetable({
             const sameAsPrev = c !== null && cells[i - 1] != null && cellKey(cells[i - 1]!) === cellKey(c);
             return (
               <li key={t} className={`flex items-stretch ${i > 0 ? (t % 60 === 0 ? "border-t-2 border-line" : "border-t border-dashed border-line") : ""}`}>
-                <span className={`flex w-[3.6rem] flex-shrink-0 items-center justify-center bg-graybg text-[13px] font-bold ${t % 60 === 0 ? "text-navy" : "text-ink-3"}`}>
+                <span className={`flex w-[3.6rem] flex-shrink-0 items-center justify-center bg-graybg text-[13px] font-bold md:w-[4.5rem] md:text-[16px] ${t % 60 === 0 ? "text-navy" : "text-ink-3"}`}>
                   {formatTime(t)}
                 </span>
                 <button
@@ -196,11 +196,11 @@ export function Timetable({
                   disabled={!brush}
                   aria-label={`${formatTime(t)} から 30 分: ${c ? c.content : "空き"}`}
                   onClick={() => paint(i)}
-                  className={`flex min-h-[46px] flex-1 items-center gap-2 border-l-[6px] px-3 text-left ${c ? FILL[c.category] : "border-transparent bg-white text-ink-3"}`}
+                  className={`flex min-h-[46px] flex-1 items-center gap-2 border-l-[6px] px-3 text-left md:min-h-[52px] ${c ? FILL[c.category] : "border-transparent bg-white text-ink-3"}`}
                 >
                   {c ? (
                     <>
-                      <span className={`text-[14px] font-extrabold ${sameAsPrev ? "opacity-60" : ""}`}>{c.content}</span>
+                      <span className={`text-[14px] font-extrabold md:text-[17px] ${sameAsPrev ? "opacity-60" : ""}`}>{c.content}</span>
                       {c.jobNo && <span className="text-[11px] font-bold opacity-80">{c.jobNo}</span>}
                       {c.category !== "normal" && c.category !== "break" && <span className="text-[11px] font-bold opacity-80">{CATEGORY_LABEL[c.category]}</span>}
                       {c.unexpected && <span className="text-[11px] font-bold opacity-80">突発</span>}
