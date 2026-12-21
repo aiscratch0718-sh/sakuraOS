@@ -1,0 +1,62 @@
+/**
+ * 工場の作業日報 — 見本の一覧(工程・工番・よく使う行)。
+ *
+ * 見本の画面(/sp/factory-report)だけで使う。本物にするときは、このファイルを消して
+ * マスタ(工程・工番・作業者コード)をデータベースから読む。
+ *
+ *  - 工程: 紙の用紙「作業日報(製造部)」v3 の下に載っている一覧そのまま(100 番台 13 個と 901)。
+ *          200 番台は「掲示の一覧」とあり用紙に載っていないので、ここには無い
+ *  - 工番: 用紙の記入例に出てくる番号(S-101・S-087)と、見本として足した 1 つ。品名は架空
+ */
+import type { WorkCategory } from "./timeline";
+
+export type Process = { no: number; name: string; unit: string };
+
+export const SAMPLE_PROCESSES: Process[] = [
+  { no: 101, name: "切断寸法出し", unit: "切断箇所" },
+  { no: 102, name: "切断", unit: "切断箇所" },
+  { no: 103, name: "穴あけ", unit: "箇所" },
+  { no: 104, name: "切り欠き", unit: "箇所" },
+  { no: 105, name: "一次組み", unit: "溶接口" },
+  { no: 106, name: "一次溶接", unit: "DB" },
+  { no: 107, name: "二次組み", unit: "溶接口" },
+  { no: 108, name: "二次溶接", unit: "DB" },
+  { no: 109, name: "寸法形状検査", unit: "本" },
+  { no: 110, name: "気密テスト", unit: "系統" },
+  { no: 111, name: "酸洗い・塗装", unit: "㎡" },
+  { no: 112, name: "養生合番書き込み", unit: "本" },
+  { no: 113, name: "積み込み出荷", unit: "回" },
+  { no: 901, name: "工場間の移動", unit: "回" },
+];
+
+/** 900 番台(その他)は、工番を空欄にする決まり */
+export function needsJobNo(processNo: number): boolean {
+  return processNo < 900;
+}
+
+export type Job = { no: string; label: string };
+
+export const SAMPLE_JOBS: Job[] = [
+  { no: "S-101", label: "見本の製作物 A" },
+  { no: "S-087", label: "見本の製作物 B" },
+  { no: "S-112", label: "見本の製作物 C" },
+];
+
+/** 1 回押すだけで 1 行入る、工番の付かない行 */
+export type QuickRow = {
+  key: string;
+  label: string;
+  content: string;
+  category: Extract<WorkCategory, "indirect" | "break" | "waiting">;
+  /** 長さ(分) */
+  minutes: number;
+};
+
+export const QUICK_ROWS: QuickRow[] = [
+  { key: "lunch", label: "昼休憩 1 時間", content: "昼休憩", category: "break", minutes: 60 },
+  { key: "break", label: "休憩 30 分", content: "休憩", category: "break", minutes: 30 },
+  { key: "phone", label: "電話対応 30 分", content: "電話対応", category: "indirect", minutes: 30 },
+  { key: "clean", label: "片付け・清掃 30 分", content: "片付け・清掃", category: "indirect", minutes: 30 },
+  { key: "help", label: "段取りの手伝い 30 分", content: "段取りの手伝い", category: "indirect", minutes: 30 },
+  { key: "wait", label: "材料・指示待ち 30 分", content: "材料・指示待ち", category: "waiting", minutes: 30 },
+];

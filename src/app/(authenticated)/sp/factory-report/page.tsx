@@ -1,0 +1,47 @@
+import Link from "next/link";
+import { requireSession } from "@/server/auth/session";
+import { SAMPLE_JOBS, SAMPLE_PROCESSES, QUICK_ROWS } from "@/features/factory-report/sample-masters";
+import { FactoryReportForm } from "./FactoryReportForm";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * 工場の作業日報(製造部)— 見本の画面。
+ *
+ * 紙の用紙「作業日報(製造部)」v3 と同じ項目を、スマホ(または工場に置くタブレット)から
+ * 入れる形にしたもの。お客様に操作を見てもらうための見本で、データベースには保存しない。
+ * 工程・工番の一覧も見本(src/features/factory-report/sample-masters.ts)。
+ */
+export default async function FactoryReportSamplePage() {
+  const session = await requireSession();
+
+  // 日付はサーバーで決める(スマホの時計や表示のずれに左右されないように)
+  const today = new Intl.DateTimeFormat("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+  }).format(new Date());
+
+  return (
+    <div className="px-4 py-4 max-w-md mx-auto">
+      <Link href="/sp/home" className="inline-block text-[12px] text-blue underline mb-3">
+        ← ホームへ戻る
+      </Link>
+
+      <div className="mb-3 flex items-center gap-2">
+        <h1 className="text-lg font-extrabold text-navy">作業日報(製造部)</h1>
+        <span className="pill-amber">見本</span>
+      </div>
+
+      <FactoryReportForm
+        today={today}
+        workerName={session.displayName}
+        processes={SAMPLE_PROCESSES}
+        jobs={SAMPLE_JOBS}
+        quickRows={QUICK_ROWS}
+      />
+    </div>
+  );
+}
