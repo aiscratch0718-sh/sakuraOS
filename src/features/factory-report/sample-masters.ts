@@ -18,6 +18,8 @@ export type Process = {
   unit: string;
   /** 原単位(分/単位)。見本の数字 */
   stdMinutes: number;
+  /** 番号がまだ決まっていない(資料に番号がなく、仮に置いたもの) */
+  tentative?: boolean;
 };
 
 export const SAMPLE_PROCESSES: Process[] = [
@@ -35,6 +37,8 @@ export const SAMPLE_PROCESSES: Process[] = [
   { no: 112, name: "養生合番書き込み", unit: "本", stdMinutes: 12 },
   { no: 113, name: "積み込み出荷", unit: "回", stdMinutes: 120 },
   { no: 901, name: "工場間の移動", unit: "回", stdMinutes: 30 },
+  // 手順書は「ヤード作業は必ず記録(900 番台)」とするが、番号は資料にない。902 は仮
+  { no: 902, name: "ヤード作業", unit: "回", stdMinutes: 30, tentative: true },
 ];
 
 /** 見本の作業者(コード・表示名・等級・単価)。実在の方ではない */

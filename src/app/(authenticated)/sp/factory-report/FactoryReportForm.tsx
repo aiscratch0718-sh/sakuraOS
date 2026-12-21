@@ -36,10 +36,19 @@ const DEFAULT_CLOCK_IN = 8 * 60;
 const DEFAULT_CLOCK_OUT = 17 * 60;
 /** 突発として書くのは 1 時間以上(手順書の決まり) */
 const UNEXPECTED_MIN = 60;
+/** 作業量は 0.5 きざみ(㎡ など、小数で書く単位があるため) */
+const QUANTITY_HALF = 0.5;
 /** 作業量のプルダウンで選べる上限 */
 const QUANTITY_MAX = 200;
 /** 終了の時刻を 1 回で決める近道(分) */
 const DURATION_SHORTCUTS = [30, 60, 90, 120];
+
+/** 工程No の番台(用紙とエクセルの分け方) */
+const PROCESS_GROUPS = [
+  { from: 100, to: 200, label: "100 番台 配管" },
+  { from: 200, to: 300, label: "200 番台 サポート・架台" },
+  { from: 900, to: 1000, label: "900 番台 現場に紐づかない作業(工番は書きません)" },
+];
 
 /** 工番の付く行で選べる区分(間接・休憩は「1 回押すだけ」の行から入れる) */
 const JOB_CATEGORIES: WorkCategory[] = ["normal", "rework", "waiting"];
@@ -59,9 +68,15 @@ type Draft = {
   /** 工番が分からないときの現場名 */
   site: string | null;
   processNo: number | null;
+  /** 開始を自分で選んだとき(選ばなければ、空いている最初の時刻) */
+  start: number | null;
   end: number | null;
-  /** 作業量(数字のボタンで入れた文字。空は「書かない」) */
+  /** 作業量の整数の部分(空は「書かない」) */
   quantity: string;
+  /** 作業量に 0.5 を足す */
+  quantityHalf: boolean;
+  /** 間接の行に付ける工番(用紙の記入例のように、付けたいときだけ) */
+  quickJobNo: string | null;
   category: WorkCategory;
   unexpected: boolean;
   /** 思い出して書いた時間(手順書: メモに「推定」と書く) */
@@ -77,8 +92,11 @@ const EMPTY_DRAFT: Draft = {
   jobUnknown: false,
   site: null,
   processNo: null,
+  start: null,
   end: null,
   quantity: "",
+  quantityHalf: false,
+  quickJobNo: null,
   category: "normal",
   unexpected: false,
   estimated: false,
@@ -181,7 +199,13 @@ export function FactoryReportForm({
   const process = processes.find((p) => p.no === draft.processNo) ?? null;
   const jobRequired = process ? needsJobNo(process.no) : true;
   // 選んだ終了が、いまの空き時間の外になったら選び直し
-  const end = slot && draft.end !== null && draft.end > slot.start && draft.end <= slot.end ? draft.end : null;
+  // 開始は、空いている時間の中から選べる。選ばなければ、空いている最初の時刻
+  const pickedGap = draft.start !== null ? gaps.find((g) => draft.start! >= g.start && draft.start! < g.end) : undefined;
+  const start = pickedGap ? draft.start! : (slot?.start ?? clockIn);
+  /** いまの開始から、続けて入れられる最後の時刻 */
+  const limit = pickedGap ? pickedGap.end : (slot?.end ?? clockOut);
+  const startOptions = gaps.flatMap((g) => timeOptions(g.start, g.end - STEP_MIN));
+  const end = slot && draft.end !== null && draft.end > start && draft.end <= limit ? draft.end : null;
 
   // その日に使った工番を上に出す(新しく使ったものほど前)
   const orderedJobs = useMemo(() => {
@@ -221,7 +245,8 @@ export function FactoryReportForm({
     if (jobRequired && !draft.jobNo && !draft.jobUnknown) return setError("工番を選んでください。");
     if (jobRequired && draft.jobUnknown && !draft.site) return setError("工番が分からないときは、現場を選んでください。");
     if (end === null) return setError("終了の時刻を選んでください。");
-    const quantity = draft.quantity === "" ? null : Number(draft.quantity);
+    const quantity =
+      draft.quantity === "" && !draft.quantityHalf ? null : (Number(draft.quantity) || 0) + (draft.quantityHalf ? QUANTITY_HALF : 0);
     if (quantity !== null && !Number.isFinite(quantity)) return setError("作業量を入れ直してください。");
     const unknown = jobRequired && draft.jobUnknown;
     const memo = [draft.estimated ? "推定" : "", unknown ? `現場: ${draft.site}` : "", ...draft.memoTags, draft.memoText.trim()]
@@ -229,7 +254,7 @@ export function FactoryReportForm({
       .join(" / ");
     const row: ReportRow = {
       id: crypto.randomUUID(),
-      start: slot.start,
+      start,
       end,
       jobNo: jobRequired && !unknown ? draft.jobNo : null,
       processNo: process.no,
@@ -249,10 +274,11 @@ export function FactoryReportForm({
     if (!slot) return;
     const row: ReportRow = {
       id: crypto.randomUUID(),
-      start: slot.start,
+      start,
       // 終了を選んであれば、その時刻まで。選んでいなければ、決まった長さ
-      end: end ?? Math.min(slot.start + q.minutes, slot.end),
-      jobNo: null,
+      end: end ?? Math.min(start + q.minutes, limit),
+      // 間接の行は、工番を付けても付けなくてもよい(付けても、現場の原価には入らない)
+      jobNo: q.category === "indirect" ? draft.quickJobNo : null,
       processNo: null,
       content: q.content,
       quantity: null,
@@ -262,7 +288,7 @@ export function FactoryReportForm({
       memo: "",
     };
     updateReport({ rows: [...rows, row] });
-    patch({ end: null });
+    patch({ start: null, end: null, quickJobNo: null });
   }
 
   /** 工場長が、空欄の工番を決める(手順書: 翌朝に管理者が確認。直した内容はメモに残す) */
@@ -532,17 +558,28 @@ export function FactoryReportForm({
       {slot ? (
         <section className="overflow-hidden rounded-card border-2 border-navy/40 bg-white" aria-labelledby="add-heading">
           <h2 id="add-heading" className="bg-navy-2 px-4 py-2.5 text-[15px] font-extrabold text-white">
-            {formatTime(slot.start)} からの作業を足す
+            {formatTime(start)} からの作業を足す
           </h2>
 
           <div className="space-y-3 p-3">
-            <Step n={1} tone="amber" label="時間" value={end !== null ? `${formatHours(end - slot.start)} 時間` : undefined}>
+            <Step n={1} tone="amber" label="時間" value={end !== null ? `${formatHours(end - start)} 時間` : undefined}>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <div className="mb-1 text-[11px] font-bold text-ink-2">開始(自動)</div>
-                  <div className="flex min-h-[48px] items-center rounded-btn border border-line bg-white px-3 text-[18px] font-extrabold text-navy">
-                    {formatTime(slot.start)}
-                  </div>
+                  <label htmlFor="startTime" className="mb-1 block text-[11px] font-bold text-ink-2">
+                    開始
+                  </label>
+                  <select
+                    id="startTime"
+                    value={start}
+                    onChange={(e) => patch({ start: Number(e.target.value), end: null })}
+                    className="input min-h-[48px] text-[18px] font-extrabold text-navy"
+                  >
+                    {startOptions.map((t) => (
+                      <option key={t} value={t}>
+                        {formatTime(t)}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label htmlFor="endTime" className="mb-1 block text-[11px] font-bold text-ink-2">
@@ -555,7 +592,7 @@ export function FactoryReportForm({
                     className="input min-h-[48px] text-[18px] font-extrabold text-navy"
                   >
                     <option value="">選ぶ</option>
-                    {timeOptions(slot.start + STEP_MIN, slot.end).map((t) => (
+                    {timeOptions(start + STEP_MIN, limit).map((t) => (
                       <option key={t} value={t}>
                         {formatTime(t)}
                       </option>
@@ -564,20 +601,20 @@ export function FactoryReportForm({
                 </div>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
-                {DURATION_SHORTCUTS.filter((m) => slot.start + m <= slot.end).map((m) => (
+                {DURATION_SHORTCUTS.filter((m) => start + m <= limit).map((m) => (
                   <button
                     key={m}
                     type="button"
-                    aria-pressed={end === slot.start + m}
-                    onClick={() => patch({ end: slot.start + m })}
-                    className={`${tintClass(end === slot.start + m, "amber")} flex-1 whitespace-nowrap`}
+                    aria-pressed={end === start + m}
+                    onClick={() => patch({ end: start + m })}
+                    className={`${tintClass(end === start + m, "amber")} flex-1 whitespace-nowrap`}
                   >
                     {m < 60 ? `${m} 分` : `${formatHours(m)} 時間`}
                   </button>
                 ))}
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-ink-2">
-                いちばん近い 30 分に丸めます(8:10 → 8:00、8:20 → 8:30)。電話などの中断は、15 分以上なら 1 行、15 分未満は前後の作業に含めます。
+                開始は、前の行の終わりが自動で入ります(変えることもできます)。いちばん近い 30 分に丸めます(8:10 → 8:00、8:20 → 8:30)。電話などの中断は、15 分以上なら 1 行、15 分未満は前後の作業に含めます。
               </p>
             </Step>
 
@@ -588,12 +625,33 @@ export function FactoryReportForm({
                   <button key={q.key} type="button" onClick={() => addQuickRow(q)} className={tintClass(false, CATEGORY_TONE[q.category])}>
                     {q.label}
                     <span className="ml-1 text-[11px] font-medium opacity-80">
-                      {formatHours((end ?? Math.min(slot.start + q.minutes, slot.end)) - slot.start)}h
+                      {formatHours((end ?? Math.min(start + q.minutes, limit)) - start)}h
                     </span>
                   </button>
                 ))}
               </div>
               <p className="mt-1.5 text-[11px] text-ink-3">長さを変えるときは、先に上の「終了」を選んでください。</p>
+              <div className="mt-2 border-t border-line pt-2">
+                <div className="mb-1.5 text-[11px] font-bold text-ink-2">間接の行に工番を付ける(付けたいときだけ)</div>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="間接の行の工番">
+                  <button type="button" aria-pressed={draft.quickJobNo === null} onClick={() => patch({ quickJobNo: null })} className={`${choiceClass(draft.quickJobNo === null, "gray")} flex-1 whitespace-nowrap`}>
+                    付けない
+                  </button>
+                  {orderedJobs.map((j) => (
+                    <button
+                      key={j.no}
+                      type="button"
+                      aria-pressed={draft.quickJobNo === j.no}
+                      onClick={() => patch({ quickJobNo: j.no })}
+                      aria-label={`間接に ${j.no} を付ける`}
+                      className={`${choiceClass(draft.quickJobNo === j.no, "teal")} flex-1 whitespace-nowrap`}
+                    >
+                      {j.no}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] text-ink-3">片付けの手伝いなど。工番を付けても、その時間は現場の原価には入りません(間接として集計します)。</p>
+              </div>
             </div>
 
             <div className="flex items-center gap-2 text-[11px] font-bold text-ink-3">
@@ -603,20 +661,35 @@ export function FactoryReportForm({
             </div>
 
             <Step n={2} tone="blue" label="工程" value={process ? `${process.no} ${process.name}` : undefined}>
-              <div className="grid grid-cols-2 gap-2">
-                {processes.map((p) => (
-                  <button
-                    key={p.no}
-                    type="button"
-                    aria-pressed={draft.processNo === p.no}
-                    onClick={() => patch({ processNo: p.no })}
-                    className={`${choiceClass(draft.processNo === p.no, "blue")} text-left`}
-                  >
-                    <span className={`mr-1 ${draft.processNo === p.no ? "opacity-80" : "text-blue"}`}>{p.no}</span>
-                    {p.name}
-                  </button>
-                ))}
-              </div>
+              {PROCESS_GROUPS.map((g) => {
+                const list = processes.filter((p) => p.no >= g.from && p.no < g.to);
+                return (
+                  <div key={g.from} className="mb-3 last:mb-0">
+                    <div className="mb-1.5 text-[11px] font-bold text-ink-2">{g.label}</div>
+                    {list.length === 0 ? (
+                      <p className="rounded-btn border border-dashed border-line bg-white px-3 py-2.5 text-[12px] text-ink-3">
+                        工程の一覧が、まだ決まっていません。一覧をいただいたら、ここに入ります。
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        {list.map((p) => (
+                          <button
+                            key={p.no}
+                            type="button"
+                            aria-pressed={draft.processNo === p.no}
+                            onClick={() => patch({ processNo: p.no })}
+                            className={`${choiceClass(draft.processNo === p.no, "blue")} text-left`}
+                          >
+                            <span className={`mr-1 ${draft.processNo === p.no ? "opacity-80" : "text-blue"}`}>{p.no}</span>
+                            {p.name}
+                            {p.tentative && <span className="ml-1 text-[10px] font-medium opacity-80">(番号は仮)</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </Step>
 
             <Step
@@ -716,7 +789,11 @@ export function FactoryReportForm({
                 n={5}
                 tone="purple"
                 label="作業量"
-                value={draft.quantity === "" ? "書かない" : `${draft.quantity} ${process?.unit ?? ""}`}
+                value={
+                  draft.quantity === "" && !draft.quantityHalf
+                    ? "書かない"
+                    : `${(Number(draft.quantity) || 0) + (draft.quantityHalf ? QUANTITY_HALF : 0)} ${process?.unit ?? ""}`
+                }
               >
                 <div className="flex items-center gap-2">
                   <button type="button" onClick={() => stepQuantity(-1)} aria-label="1 減らす" className={`${tintClass(false, "purple")} flex w-12 flex-shrink-0 items-center justify-center`}>
@@ -742,7 +819,17 @@ export function FactoryReportForm({
                     <Plus aria-hidden className="h-5 w-5" />
                   </button>
                 </div>
-                <p className="mt-1.5 text-[11px] text-ink-2">単位: {process?.unit ?? "工程を選ぶと出ます"}</p>
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={draft.quantityHalf}
+                    onClick={() => patch({ quantityHalf: !draft.quantityHalf })}
+                    className={`${tintClass(draft.quantityHalf, "purple")} whitespace-nowrap px-3`}
+                  >
+                    0.5 を足す
+                  </button>
+                  <p className="text-[11px] text-ink-2">単位: {process?.unit ?? "工程を選ぶと出ます"}。12.5 ㎡ のような半端は、12 を選んで「0.5 を足す」。</p>
+                </div>
               </Step>
             )}
 
@@ -762,7 +849,7 @@ export function FactoryReportForm({
                     思い出して書いた
                   </button>
                 </div>
-                {draft.unexpected && end !== null && end - slot.start < UNEXPECTED_MIN && (
+                {draft.unexpected && end !== null && end - start < UNEXPECTED_MIN && (
                   <p className="text-[11px] text-amber">1 時間未満の突発は、書かなくてかまいません(元の作業の時間に含めます)。</p>
                 )}
                 {draft.estimated && <p className="text-[11px] text-ink-2">メモに「推定」と入ります。</p>}
