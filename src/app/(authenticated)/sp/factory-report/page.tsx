@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { requireSession } from "@/server/auth/session";
-import { SAMPLE_JOBS, SAMPLE_PROCESSES, SAMPLE_WORKER, QUICK_ROWS } from "@/features/factory-report/sample-masters";
+import {
+  MEMO_PRESETS,
+  QUICK_ROWS,
+  SAMPLE_JOBS,
+  SAMPLE_MEMBERS,
+  SAMPLE_PROCESSES,
+  SAMPLE_SELF,
+  SAMPLE_SITES,
+} from "@/features/factory-report/sample-masters";
 import { FactoryReportForm } from "./FactoryReportForm";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +19,8 @@ export const dynamic = "force-dynamic";
  * 紙の用紙「作業日報(製造部)」v3 と同じ項目を、スマホ(または工場に置くタブレット)から
  * 入れる形にしたもの。お客様に操作を見てもらうための見本で、データベースには保存しない。
  * 流れは 3 段: 作業者が入力 → 工場長が確認 → 原価管理表(エクセルの「作業日報」シートと同じ列)。
+ * スマホを持たない人の分は、リーダーが代わりに入れられる。文字は打たず、すべて押すだけで入る。
+ * (代わりに入れる切り替えは、見本ではだれでも押せる。本物にするときは、現場リーダー以上だけにする)
  * 工程・工番の一覧も見本(src/features/factory-report/sample-masters.ts)。
  */
 export default async function FactoryReportSamplePage() {
@@ -45,8 +55,10 @@ export default async function FactoryReportSamplePage() {
       <FactoryReportForm
         today={today}
         todayShort={todayShort}
-        workerName={session.displayName}
-        worker={SAMPLE_WORKER}
+        self={{ ...SAMPLE_SELF, name: session.displayName }}
+        members={SAMPLE_MEMBERS}
+        memoPresets={MEMO_PRESETS}
+        sites={SAMPLE_SITES}
         processes={SAMPLE_PROCESSES}
         jobs={SAMPLE_JOBS}
         quickRows={QUICK_ROWS}

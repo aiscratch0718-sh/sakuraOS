@@ -37,10 +37,25 @@ export const SAMPLE_PROCESSES: Process[] = [
   { no: 901, name: "工場間の移動", unit: "回", stdMinutes: 30 },
 ];
 
-/** 見本の作業者(コード・等級・単価)。実在の方ではない */
-export type SampleWorker = { code: string; grade: string; rateYen: number };
+/** 見本の作業者(コード・表示名・等級・単価)。実在の方ではない */
+export type SampleWorker = { code: string; name: string; grade: string; rateYen: number };
 
-export const SAMPLE_WORKER: SampleWorker = { code: "W00", grade: "見習い", rateYen: 5000 };
+/** 自分で入れるときの、自分の分(表示名はログインした人の名前に差し替える) */
+export const SAMPLE_SELF: Omit<SampleWorker, "name"> = { code: "W00", grade: "見習い", rateYen: 5000 };
+
+/** リーダーが代わりに入れるときの、班のメンバー(見本) */
+export const SAMPLE_MEMBERS: SampleWorker[] = [
+  { code: "W01", name: "作業者 A", grade: "見習い", rateYen: 5000 },
+  { code: "W02", name: "作業者 B", grade: "若葉マーク", rateYen: 4000 },
+  { code: "W03", name: "作業者 C", grade: "独り立ち", rateYen: 6000 },
+  { code: "W04", name: "作業者 D", grade: "職人", rateYen: 7000 },
+];
+
+/** メモによく書く言葉。押すだけで入る(文字を打たなくて済むように) */
+export const MEMO_PRESETS: string[] = ["材料待ち", "図面待ち", "指示待ち", "溶接の補修", "寸法の修正", "別現場の応援"];
+
+/** 工番が分からないときに選ぶ現場(手順書: 工番を空欄にし、メモに現場名を書く) */
+export const SAMPLE_SITES: string[] = ["第一工場", "第二工場", "仙台ヤード"];
 
 /** 900 番台(その他)は、工番を空欄にする決まり */
 export function needsJobNo(processNo: number): boolean {

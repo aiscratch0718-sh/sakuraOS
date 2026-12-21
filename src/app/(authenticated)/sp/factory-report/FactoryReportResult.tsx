@@ -57,7 +57,7 @@ export function StageSteps({ stage }: { stage: Stage }) {
 /** 2 段目: 工場長が確認する画面 */
 export function ManagerView({
   today,
-  workerName,
+  writerName,
   worker,
   clockIn,
   clockOut,
@@ -67,7 +67,8 @@ export function ManagerView({
   onApprove,
 }: {
   today: string;
-  workerName: string;
+  /** 日報を入れた人(本人、または代わりに入れたリーダー) */
+  writerName: string;
   worker: SampleWorker;
   clockIn: number;
   clockOut: number;
@@ -92,8 +93,14 @@ export function ManagerView({
           <dd>{today}</dd>
           <dt className="font-bold text-ink-3">氏名</dt>
           <dd>
-            {workerName}({worker.code}・{worker.grade})
+            {worker.name}({worker.code}・{worker.grade})
           </dd>
+          {writerName !== worker.name && (
+            <>
+              <dt className="font-bold text-ink-3">記入者</dt>
+              <dd>{writerName}(代わりに入力)</dd>
+            </>
+          )}
           <dt className="font-bold text-ink-3">出勤・退勤</dt>
           <dd>
             {formatTime(clockIn)} 〜 {formatTime(clockOut)}
@@ -179,16 +186,19 @@ export function ManagerView({
 /** 3 段目: 原価管理表に入った結果。エクセルの「作業日報」シートと同じ列 */
 export function SheetView({
   dateLabel,
-  workerName,
+  writerName,
   worker,
   rows,
   onReset,
+  onNext,
 }: {
   dateLabel: string;
-  workerName: string;
+  writerName: string;
   worker: SampleWorker;
   rows: SheetRow[];
   onReset: () => void;
+  /** 代わりに入れているとき: 次の人の入力へ */
+  onNext?: () => void;
 }) {
   const jobs = summarizeByJob(rows);
   const day = summarizeDay(rows);
@@ -210,7 +220,7 @@ export function SheetView({
           「作業日報」シートと同じ列
         </h2>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[60rem] border-collapse text-[11px]">
+          <table className="w-full min-w-[66rem] border-collapse text-[11px]">
             <thead>
               <tr className="bg-graybg text-left text-ink-2">
                 {[
@@ -219,6 +229,7 @@ export function SheetView({
                   "工程No",
                   "工程名",
                   "作業者コード",
+                  "表示名",
                   "等級",
                   "作業区分",
                   "作業時間(h)",
@@ -244,6 +255,7 @@ export function SheetView({
                   <td className={cell}>{r.processNo ?? ""}</td>
                   <td className={cell}>{r.processName}</td>
                   <td className={cell}>{worker.code}</td>
+                  <td className={cell}>{worker.name}</td>
                   <td className={cell}>{worker.grade}</td>
                   <td className={cell}>{SHEET_CATEGORY_LABEL[r.category]}</td>
                   <td className={`${cell} text-right`}>{r.hours}</td>
@@ -253,7 +265,7 @@ export function SheetView({
                   <td className={`${cell} text-right`}>{r.costYen ? r.costYen.toLocaleString("ja-JP") : ""}</td>
                   <td className={cell}>{r.memo}</td>
                   <td className={cell}>{r.unexpected ? "○" : ""}</td>
-                  <td className={cell}>{workerName}</td>
+                  <td className={cell}>{writerName}</td>
                 </tr>
               ))}
             </tbody>
@@ -304,6 +316,11 @@ export function SheetView({
         </ul>
       </section>
 
+      {onNext && (
+        <button type="button" onClick={onNext} className="btn-primary w-full py-3 text-[14px]">
+          次の人の分を入れる
+        </button>
+      )}
       <button type="button" onClick={onReset} className="btn-ghost w-full py-3 text-[13px]">
         はじめから試す
       </button>
