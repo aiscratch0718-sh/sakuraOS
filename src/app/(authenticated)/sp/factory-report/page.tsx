@@ -33,7 +33,7 @@ export default async function FactoryReportSamplePage() {
   const dates = recentDates(new Date());
 
   return (
-    <div className="px-4 py-4 max-w-md mx-auto">
+    <div className="px-4 py-4 max-w-md mx-auto md:max-w-5xl">
       <Link href="/sp/home" className="inline-block text-[12px] text-blue underline mb-3">
         ← ホームへ戻る
       </Link>

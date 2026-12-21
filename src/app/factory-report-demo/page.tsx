@@ -32,7 +32,7 @@ export default function FactoryReportDemoPage() {
   const dates = recentDates(new Date());
 
   return (
-    <main className="mx-auto max-w-md px-4 py-4">
+    <main className="mx-auto max-w-md px-4 py-4 md:max-w-5xl">
       <div className="mb-3 flex items-center gap-2">
         <h1 className="text-lg font-extrabold text-navy">作業日報(製造部)</h1>
         <span className="pill-amber">デモ</span>

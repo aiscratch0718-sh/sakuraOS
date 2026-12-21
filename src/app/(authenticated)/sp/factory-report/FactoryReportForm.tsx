@@ -29,6 +29,7 @@ import {
   type SampleWorker,
 } from "@/features/factory-report/sample-masters";
 import { ManagerView, SheetView, StageSteps, type Stage } from "./FactoryReportResult";
+import { PaperSheet, isPartial, paperToRows, rowsToPaper, type PaperRow } from "./PaperSheet";
 
 /** 出勤・退勤として選べる範囲(5:00〜23:00) */
 const DAY_START = 5 * 60;
@@ -124,6 +125,12 @@ const LUNCH_ROW: ReportRow = {
 };
 const EMPTY_REPORT: DayReport = { clockIn: DEFAULT_CLOCK_IN, clockOut: DEFAULT_CLOCK_OUT, rows: [LUNCH_ROW] };
 
+/** 用紙の形で入れるときは、紙と同じく、何も書いていないところから始める */
+const EMPTY_PAPER_REPORT: DayReport = { clockIn: DEFAULT_CLOCK_IN, clockOut: DEFAULT_CLOCK_OUT, rows: [] };
+
+/** 入力のしかた: 用紙と同じ表のマスを押す / 朝礼の指示を押す */
+type Mode = "paper" | "easy";
+
 /** かんたん入力で、いま選んでいるもの(朝礼の指示 / 休憩・電話など) */
 type Pick = { kind: "plan"; index: number } | { kind: "quick"; key: string };
 
@@ -204,6 +211,9 @@ export function FactoryReportForm({
   const [error, setError] = useState<string | null>(null);
   const [stage, setStage] = useState<Stage>("input");
   const [dateIndex, setDateIndex] = useState(0);
+  const [mode, setMode] = useState<Mode>("paper");
+  /** 用紙の形の、書きかけのマスも含めた内容(作業者ごと) */
+  const [paper, setPaper] = useState<Record<string, PaperRow[]>>({});
   const [pick, setPick] = useState<Pick | null>(null);
   /** 指示の作業量を変えたとき(空は、指示の目安のまま) */
   const [planQuantity, setPlanQuantity] = useState("");
@@ -214,7 +224,8 @@ export function FactoryReportForm({
   const date = dates[dateIndex] ?? dates[0]!;
 
   const worker = (proxy ? members.find((m) => m.code === activeCode) : undefined) ?? (proxy ? members[0]! : self);
-  const report = reports[worker.code] ?? EMPTY_REPORT;
+  const emptyReport = mode === "paper" ? EMPTY_PAPER_REPORT : EMPTY_REPORT;
+  const report = reports[worker.code] ?? emptyReport;
   const { clockIn, clockOut, rows } = report;
 
   const sorted = useMemo(() => sortRows(rows), [rows]);
@@ -251,7 +262,7 @@ export function FactoryReportForm({
       : undefined;
 
   function updateReport(next: Partial<DayReport>) {
-    setReports((all) => ({ ...all, [worker.code]: { ...(all[worker.code] ?? EMPTY_REPORT), ...next } }));
+    setReports((all) => ({ ...all, [worker.code]: { ...(all[worker.code] ?? emptyReport), ...next } }));
     setError(null);
   }
 
@@ -327,12 +338,34 @@ export function FactoryReportForm({
       rows: rows.map((r) => (r.id === rowId ? { ...r, jobNo, memo: [r.memo, `工場長が工番を ${jobNo} に決定`].filter(Boolean).join(" / ") } : r)),
     });
     setFixedIds((ids) => [...ids, rowId]);
+    dropPaper();
   }
 
   /** 指示の作業量のうち、まだ入れていない分(同じ指示を 2 回に分けて入れても、二重に数えないように) */
   function planRemaining(item: PlanItem): number {
     const done = rows.filter((r) => r.jobNo === item.jobNo && r.processNo === item.processNo).reduce((sum, r) => sum + (r.quantity ?? 0), 0);
     return Math.max(0, item.quantity - done);
+  }
+
+  const paperRows = paper[worker.code] ?? rowsToPaper(sorted);
+  const partialCount = mode === "paper" ? paperRows.filter(isPartial).length : 0;
+
+  /** 用紙のマスを書いたとき: そろった行だけを、日報の行にする */
+  function changePaper(next: PaperRow[]) {
+    setPaper((all) => ({ ...all, [worker.code]: next }));
+    updateReport({ rows: paperToRows(next, processes) });
+  }
+
+  /** 用紙の形を、いまの行から作り直す(ほかの入れ方で行を変えたとき) */
+  function dropPaper() {
+    setPaper((all) => Object.fromEntries(Object.entries(all).filter(([code]) => code !== worker.code)));
+  }
+
+  function switchMode(next: Mode) {
+    setMode(next);
+    setPaper({});
+    setPick(null);
+    setError(null);
   }
 
   /** かんたん入力: 選んだ作業を、押した時刻まで 1 行で入れる */
@@ -368,6 +401,7 @@ export function FactoryReportForm({
     const from = reports[source.code];
     if (!from) return;
     updateReport({ clockIn: from.clockIn, clockOut: from.clockOut, rows: from.rows.map((r) => ({ ...r, id: crypto.randomUUID() })) });
+    dropPaper();
   }
 
   function switchWorker(code: string) {
@@ -385,6 +419,7 @@ export function FactoryReportForm({
 
   function reset() {
     setReports({});
+    setPaper({});
     setFixedIds([]);
     setDoneCodes([]);
     setDraft(EMPTY_DRAFT);
@@ -449,7 +484,7 @@ export function FactoryReportForm({
     );
   }
 
-  const canSubmit = rows.length > 0 && gaps.length === 0 && !doneCodes.includes(worker.code);
+  const canSubmit = rows.length > 0 && gaps.length === 0 && partialCount === 0 && !doneCodes.includes(worker.code);
 
   return (
     <div className="space-y-4">
@@ -560,6 +595,58 @@ export function FactoryReportForm({
         </div>
       </section>
 
+      {/* 入れ方の切り替え */}
+      <div role="group" aria-label="入れ方" className="grid grid-cols-2 gap-2">
+        {(
+          [
+            { key: "paper", label: "用紙と同じ形", sub: "マスを押して書く" },
+            { key: "easy", label: "かんたん入力", sub: "朝礼の指示を押す" },
+          ] as const
+        ).map((m) => (
+          <button
+            key={m.key}
+            type="button"
+            aria-pressed={mode === m.key}
+            onClick={() => switchMode(m.key)}
+            className={`min-h-[52px] rounded-btn border-2 px-2 py-1.5 text-center ${mode === m.key ? "border-navy bg-navy text-white" : "border-line bg-white text-ink-2"}`}
+          >
+            <span className="block text-[14px] font-extrabold">{m.label}</span>
+            <span className="block text-[11px] opacity-80">{m.sub}</span>
+          </button>
+        ))}
+      </div>
+
+      {mode === "paper" ? (
+        <section aria-labelledby="paper-heading" className="space-y-2">
+          <h2 id="paper-heading" className="px-1 text-[13px] font-extrabold text-navy">
+            {worker.name} の作業日報({rows.length} 行)
+          </h2>
+          <DayBar clockIn={clockIn} clockOut={clockOut} rows={sorted} gaps={gaps} />
+          {copySource && (
+            <button type="button" onClick={() => copyFrom(copySource)} className={`${tintClass(false, "blue")} inline-flex w-full items-center justify-center gap-1.5`}>
+              <Copy aria-hidden className="h-4 w-4" />
+              {copySource.name} と同じ内容にする
+            </button>
+          )}
+          <PaperSheet
+            rows={paperRows}
+            onChange={changePaper}
+            clockIn={clockIn}
+            clockOut={clockOut}
+            processes={processes}
+            jobs={orderedJobs}
+            quickRows={quickRows}
+            memoPresets={memoPresets}
+            sites={sites}
+          />
+          {partialCount > 0 && (
+            <p role="status" className="rounded-btn bg-amber-bg px-3 py-2 text-[12px] font-bold text-amber">
+              書きかけの行が {partialCount} 行あります(色の付いた行)。開始・終了・作業内容を入れてください。
+            </p>
+          )}
+        </section>
+      ) : (
+        <>
       {/* 書いた行 */}
       <section aria-labelledby="rows-heading" className="space-y-2">
         <h2 id="rows-heading" className="px-1 text-[13px] font-extrabold text-navy">
@@ -1076,6 +1163,8 @@ export function FactoryReportForm({
           </p>
         </div>
       )}
+        </>
+      )}
 
       {/* 集計 */}
       <section className="panel-pad space-y-2" aria-labelledby="sum-heading">
@@ -1122,7 +1211,11 @@ export function FactoryReportForm({
       </button>
       {!canSubmit && (
         <p className="text-center text-[11px] text-ink-3">
-          {doneCodes.includes(worker.code) ? "この人の分は、提出済みです。" : "出勤から退勤まで、すべての時間を埋めると提出できます。"}
+          {doneCodes.includes(worker.code)
+            ? "この人の分は、提出済みです。"
+            : partialCount > 0
+              ? "書きかけの行を書き終えると、提出できます。"
+              : "出勤から退勤まで、すべての時間を埋めると提出できます。"}
         </p>
       )}
     </div>
