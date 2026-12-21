@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CircleAlert, CircleCheck, Copy, Delete, Plus, Trash2, Users } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, Copy, Minus, Plus, Trash2, Users } from "lucide-react";
 import {
   CATEGORY_LABEL,
   CATEGORY_ORDER,
@@ -19,7 +19,9 @@ import {
 } from "@/features/factory-report/timeline";
 import { autoChecks, toSheetRow } from "@/features/factory-report/cost";
 import {
+  CATEGORY_MEMO_PRESETS,
   needsJobNo,
+  type ReportDate,
   type Job,
   type Process,
   type QuickRow,
@@ -34,8 +36,10 @@ const DEFAULT_CLOCK_IN = 8 * 60;
 const DEFAULT_CLOCK_OUT = 17 * 60;
 /** 突発として書くのは 1 時間以上(手順書の決まり) */
 const UNEXPECTED_MIN = 60;
-/** 作業量の桁数の上限(押し間違いで大きくなりすぎないように) */
-const QUANTITY_MAX_DIGITS = 5;
+/** 作業量のプルダウンで選べる上限 */
+const QUANTITY_MAX = 200;
+/** 終了の時刻を 1 回で決める近道(分) */
+const DURATION_SHORTCUTS = [30, 60, 90, 120];
 
 /** 工番の付く行で選べる区分(間接・休憩は「1 回押すだけ」の行から入れる) */
 const JOB_CATEGORIES: WorkCategory[] = ["normal", "rework", "waiting"];
@@ -86,14 +90,51 @@ const EMPTY_DRAFT: Draft = {
 type DayReport = { clockIn: number; clockOut: number; rows: ReportRow[] };
 const EMPTY_REPORT: DayReport = { clockIn: DEFAULT_CLOCK_IN, clockOut: DEFAULT_CLOCK_OUT, rows: [] };
 
+/** 色の役割: 時間=橙 / 工程=青 / 工番=緑 / 作業量=紫。作業区分は CATEGORY_TONE */
+type Tone = "blue" | "teal" | "amber" | "purple" | "red" | "gray";
+
+const TONE: Record<Tone, { dot: string; text: string; box: string; on: string; tint: string }> = {
+  blue: { dot: "bg-blue", text: "text-blue", box: "border-blue/30 bg-blue-bg/40", on: "border-blue bg-blue text-white", tint: "border-blue/40 bg-blue-bg text-blue" },
+  teal: { dot: "bg-teal", text: "text-teal", box: "border-teal/30 bg-teal-bg/40", on: "border-teal bg-teal text-white", tint: "border-teal/40 bg-teal-bg text-teal" },
+  amber: { dot: "bg-amber", text: "text-amber", box: "border-amber/30 bg-amber-bg/50", on: "border-amber bg-amber text-white", tint: "border-amber/40 bg-amber-bg text-amber" },
+  purple: { dot: "bg-purple", text: "text-purple", box: "border-purple/30 bg-purple-bg/50", on: "border-purple bg-purple text-white", tint: "border-purple/40 bg-purple-bg text-purple" },
+  red: { dot: "bg-red", text: "text-red", box: "border-red/30 bg-red-bg/40", on: "border-red bg-red text-white", tint: "border-red/40 bg-red-bg text-red" },
+  gray: { dot: "bg-ink-2", text: "text-ink-2", box: "border-line bg-graybg", on: "border-navy bg-navy text-white", tint: "border-line bg-white text-ink-2" },
+};
+
+const CATEGORY_TONE: Record<WorkCategory, Tone> = {
+  normal: "blue",
+  rework: "red",
+  waiting: "amber",
+  indirect: "purple",
+  break: "teal",
+};
+
+/** 行の左のふちと、1 日の帯の色 */
+const CATEGORY_EDGE: Record<WorkCategory, string> = {
+  normal: "border-l-blue",
+  rework: "border-l-red",
+  waiting: "border-l-amber",
+  indirect: "border-l-purple",
+  break: "border-l-teal",
+};
+const CATEGORY_BAR: Record<WorkCategory, string> = {
+  normal: "bg-blue",
+  rework: "bg-red",
+  waiting: "bg-amber-2",
+  indirect: "bg-purple",
+  break: "bg-teal",
+};
+
 const CHOICE_BASE =
   "min-h-[44px] rounded-btn border px-2 py-2 text-[13px] font-bold leading-tight transition-colors motion-reduce:transition-none";
-const choiceClass = (on: boolean) =>
-  `${CHOICE_BASE} ${on ? "border-blue bg-blue text-white" : "border-line bg-white text-ink-2"}`;
+/** 選ぶボタン。選んだものは、その欄の色で塗る */
+const choiceClass = (on: boolean, tone: Tone = "blue") => `${CHOICE_BASE} ${on ? TONE[tone].on : "border-line bg-white text-ink"}`;
+/** 意味の色をうすく付けたボタン(作業区分・1 回で入る行) */
+const tintClass = (on: boolean, tone: Tone) => `${CHOICE_BASE} ${on ? TONE[tone].on : TONE[tone].tint}`;
 
 export function FactoryReportForm({
-  today,
-  todayShort,
+  dates,
   self,
   members,
   processes,
@@ -102,9 +143,8 @@ export function FactoryReportForm({
   memoPresets,
   sites,
 }: {
-  today: string;
-  /** 原価管理表に入れる日付(2026/12/21 の形) */
-  todayShort: string;
+  /** 選べる日付。先頭が今日 */
+  dates: ReportDate[];
   /** ログインした人(自分で入れるときの作業者。代わりに入れるときの記入者) */
   self: SampleWorker;
   /** 代わりに入れるときに選べる、班のメンバー */
@@ -123,6 +163,10 @@ export function FactoryReportForm({
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [error, setError] = useState<string | null>(null);
   const [stage, setStage] = useState<Stage>("input");
+  const [dateIndex, setDateIndex] = useState(0);
+  /** 工場長が工番を直した行 */
+  const [fixedIds, setFixedIds] = useState<string[]>([]);
+  const date = dates[dateIndex] ?? dates[0]!;
 
   const worker = (proxy ? members.find((m) => m.code === activeCode) : undefined) ?? (proxy ? members[0]! : self);
   const report = reports[worker.code] ?? EMPTY_REPORT;
@@ -162,13 +206,9 @@ export function FactoryReportForm({
     setError(null);
   }
 
-  function pressDigit(key: string) {
-    if (key === "back") return patch({ quantity: draft.quantity.slice(0, -1) });
-    if (key === "clear") return patch({ quantity: "" });
-    if (key === "." && (draft.quantity === "" || draft.quantity.includes("."))) return;
-    if (draft.quantity.replace(".", "").length >= QUANTITY_MAX_DIGITS) return;
-    // 先頭の 0 を重ねない("05" にしない)
-    patch({ quantity: draft.quantity === "0" && key !== "." ? key : draft.quantity + key });
+  function stepQuantity(delta: number) {
+    const next = Math.min(QUANTITY_MAX, Math.max(0, (Number(draft.quantity) || 0) + delta));
+    patch({ quantity: next === 0 ? "" : String(next) });
   }
 
   function toggleMemoTag(tag: string) {
@@ -210,7 +250,8 @@ export function FactoryReportForm({
     const row: ReportRow = {
       id: crypto.randomUUID(),
       start: slot.start,
-      end: Math.min(slot.start + q.minutes, slot.end),
+      // 終了を選んであれば、その時刻まで。選んでいなければ、決まった長さ
+      end: end ?? Math.min(slot.start + q.minutes, slot.end),
       jobNo: null,
       processNo: null,
       content: q.content,
@@ -221,6 +262,15 @@ export function FactoryReportForm({
       memo: "",
     };
     updateReport({ rows: [...rows, row] });
+    patch({ end: null });
+  }
+
+  /** 工場長が、空欄の工番を決める(手順書: 翌朝に管理者が確認。直した内容はメモに残す) */
+  function assignJob(rowId: string, jobNo: string) {
+    updateReport({
+      rows: rows.map((r) => (r.id === rowId ? { ...r, jobNo, memo: [r.memo, `工場長が工番を ${jobNo} に決定`].filter(Boolean).join(" / ") } : r)),
+    });
+    setFixedIds((ids) => [...ids, rowId]);
   }
 
   function copyFrom(source: SampleWorker) {
@@ -243,6 +293,7 @@ export function FactoryReportForm({
 
   function reset() {
     setReports({});
+    setFixedIds([]);
     setDoneCodes([]);
     setDraft(EMPTY_DRAFT);
     setError(null);
@@ -260,7 +311,10 @@ export function FactoryReportForm({
       <>
         <StageSteps stage={stage} />
         <ManagerView
-          today={today}
+          today={date.label}
+          jobs={jobs}
+          fixedIds={fixedIds}
+          onAssignJob={assignJob}
           writerName={self.name}
           worker={worker}
           clockIn={clockIn}
@@ -284,7 +338,8 @@ export function FactoryReportForm({
       <>
         <StageSteps stage={stage} />
         <SheetView
-          dateLabel={todayShort}
+          dateLabel={date.short}
+          fixedIds={fixedIds}
           writerName={self.name}
           worker={worker}
           rows={sorted.map((r) => toSheetRow(r, std, worker.rateYen))}
@@ -323,7 +378,7 @@ export function FactoryReportForm({
             aria-checked={proxy}
             onClick={toggleProxy}
             className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-btn border px-3 text-[12px] font-bold ${
-              proxy ? "border-blue bg-blue text-white" : "border-line bg-white text-ink-2"
+              proxy ? "border-navy bg-navy text-white" : "border-navy/40 bg-white text-navy"
             }`}
           >
             <Users aria-hidden className="h-4 w-4" />
@@ -336,17 +391,23 @@ export function FactoryReportForm({
               {members.map((m) => {
                 const done = doneCodes.includes(m.code);
                 const count = reports[m.code]?.rows.length ?? 0;
+                const on = worker.code === m.code;
                 return (
                   <button
                     key={m.code}
                     type="button"
-                    aria-pressed={worker.code === m.code}
+                    aria-pressed={on}
                     onClick={() => switchWorker(m.code)}
-                    className={`${choiceClass(worker.code === m.code)} text-left`}
+                    className={`${CHOICE_BASE} text-left ${
+                      on ? TONE.blue.on : done ? TONE.teal.tint : count > 0 ? TONE.amber.tint : "border-line bg-white text-ink"
+                    }`}
                   >
-                    <span className="block">{m.name}</span>
-                    <span className="block text-[11px] font-medium opacity-80">
-                      {m.code}・{done ? "提出済" : count > 0 ? `${count} 行` : "まだ"}
+                    <span className="flex items-center gap-1">
+                      {done && <Check aria-hidden className="h-3.5 w-3.5" />}
+                      {m.name}
+                    </span>
+                    <span className="block text-[11px] font-medium opacity-90">
+                      {m.code}・{done ? "提出済" : count > 0 ? `入力中 ${count} 行` : "まだ"}
                     </span>
                   </button>
                 );
@@ -364,39 +425,55 @@ export function FactoryReportForm({
       </section>
 
       {/* 日付・出勤・退勤(用紙のいちばん上の欄) */}
-      <section className="panel-pad space-y-3" aria-label="日付と出勤・退勤">
-        <dl className="grid grid-cols-[4rem_1fr] gap-y-1 text-[13px]">
-          <dt className="font-bold text-ink-3">日付</dt>
-          <dd className="font-bold text-ink">{today}</dd>
-          <dt className="font-bold text-ink-3">氏名</dt>
-          <dd className="text-ink">
-            {worker.name}({worker.code})
-          </dd>
-        </dl>
-        <div className="grid grid-cols-2 gap-3">
-          <TimeSelect
-            id="clockIn"
-            label="出勤"
-            value={clockIn}
-            options={timeOptions(DAY_START, clockOut - STEP_MIN)}
-            onChange={(v) => updateReport({ clockIn: v })}
-          />
-          <TimeSelect
-            id="clockOut"
-            label="退勤"
-            value={clockOut}
-            options={timeOptions(clockIn + STEP_MIN, DAY_END)}
-            onChange={(v) => updateReport({ clockOut: v })}
-          />
+      <section className="overflow-hidden rounded-card border border-line bg-white" aria-label="日付と出勤・退勤">
+        <div className="bg-navy px-4 py-3 text-white">
+          <label htmlFor="reportDate" className="mb-1 block text-[11px] font-bold opacity-80">
+            日付(前の日の分も選べます)
+          </label>
+          <select
+            id="reportDate"
+            value={dateIndex}
+            onChange={(e) => setDateIndex(Number(e.target.value))}
+            className="min-h-[44px] w-full rounded-btn border-0 bg-white px-3 text-[16px] font-extrabold text-navy"
+          >
+            {dates.map((d, i) => (
+              <option key={d.short} value={i}>
+                {d.label}
+                {i === 0 ? "(今日)" : ""}
+              </option>
+            ))}
+          </select>
+          <div className="mt-2 text-[13px]">
+            氏名 <span className="font-extrabold">{worker.name}</span> / 作業者コード <span className="font-extrabold">{worker.code}</span>
+          </div>
         </div>
-        <p className="text-[11px] text-ink-3">残業した日は、退勤の時刻を変えてください。</p>
+        <div className="space-y-2 p-4">
+          <div className="grid grid-cols-2 gap-3">
+            <TimeSelect
+              id="clockIn"
+              label="出勤"
+              value={clockIn}
+              options={timeOptions(DAY_START, clockOut - STEP_MIN)}
+              onChange={(v) => updateReport({ clockIn: v })}
+            />
+            <TimeSelect
+              id="clockOut"
+              label="退勤"
+              value={clockOut}
+              options={timeOptions(clockIn + STEP_MIN, DAY_END)}
+              onChange={(v) => updateReport({ clockOut: v })}
+            />
+          </div>
+          <p className="text-[11px] text-ink-3">残業した日は、退勤の時刻を変えてください。</p>
+        </div>
       </section>
 
       {/* 書いた行 */}
-      <section aria-labelledby="rows-heading">
-        <h2 id="rows-heading" className="mb-2 px-1 text-[12px] font-bold text-ink-2">
+      <section aria-labelledby="rows-heading" className="space-y-2">
+        <h2 id="rows-heading" className="px-1 text-[13px] font-extrabold text-navy">
           {worker.name} の今日の作業({rows.length} 行)
         </h2>
+        <DayBar clockIn={clockIn} clockOut={clockOut} rows={sorted} gaps={gaps} />
         {sorted.length === 0 ? (
           <div className="panel-pad space-y-3 py-5 text-center text-[12px] text-ink-3">
             <p>まだ行がありません。下から、最初の作業を足してください。</p>
@@ -404,7 +481,7 @@ export function FactoryReportForm({
               <button
                 type="button"
                 onClick={() => copyFrom(copySource)}
-                className="btn-ghost inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 text-[13px]"
+                className={`${tintClass(false, "blue")} inline-flex w-full items-center justify-center gap-1.5`}
               >
                 <Copy aria-hidden className="h-4 w-4" />
                 {copySource.name} と同じ内容にする
@@ -413,22 +490,23 @@ export function FactoryReportForm({
           </div>
         ) : (
           <ol className="space-y-2">
-            {sorted.map((row) => (
-              <li key={row.id} className="panel-pad flex items-start gap-3 py-3">
-                <div className="w-[4.5rem] flex-shrink-0 text-[13px] font-extrabold leading-tight text-navy">
+            {sorted.map((row, index) => (
+              <li key={row.id} className={`panel flex items-start gap-3 border-l-[6px] py-3 pl-3 pr-2 ${CATEGORY_EDGE[row.category]}`}>
+                <div className="w-[4.5rem] flex-shrink-0 text-[14px] font-extrabold leading-tight text-navy">
+                  <span className="block text-[10px] font-bold text-ink-3">No.{index + 1}</span>
                   {formatTime(row.start)}
                   <span className="block text-[11px] font-bold text-ink-3">〜 {formatTime(row.end)}</span>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-bold text-ink">
+                  <div className="text-[14px] font-bold text-ink">
                     {row.processNo !== null && <span className="mr-1 text-ink-3">{row.processNo}</span>}
                     {row.content}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-2">
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2">
                     <span className={CATEGORY_PILL[row.category]}>{CATEGORY_LABEL[row.category]}</span>
-                    {row.jobNo && <span className="font-bold">工番 {row.jobNo}</span>}
+                    {row.jobNo && <span className="pill-teal">工番 {row.jobNo}</span>}
                     {row.quantity !== null && (
-                      <span>
+                      <span className="font-bold text-purple">
                         {row.quantity} {row.unit}
                       </span>
                     )}
@@ -452,26 +530,79 @@ export function FactoryReportForm({
 
       {/* 次の行を足す */}
       {slot ? (
-        <section className="panel-pad space-y-4 border-blue/40" aria-labelledby="add-heading">
-          <div>
-            <h2 id="add-heading" className="text-[14px] font-extrabold text-navy">
-              {formatTime(slot.start)} からの作業を足す
-            </h2>
-            <p className="mt-0.5 text-[11px] text-ink-3">開始の時刻は、前の行の終わりから自動で入ります。</p>
-          </div>
+        <section className="overflow-hidden rounded-card border-2 border-navy/40 bg-white" aria-labelledby="add-heading">
+          <h2 id="add-heading" className="bg-navy-2 px-4 py-2.5 text-[15px] font-extrabold text-white">
+            {formatTime(slot.start)} からの作業を足す
+          </h2>
 
-          <ChoiceGroup label="1 回押すだけで入る行(休憩・手伝い など)">
-            <div className="grid grid-cols-2 gap-2">
-              {quickRows.map((q) => (
-                <button key={q.key} type="button" onClick={() => addQuickRow(q)} className={choiceClass(false)}>
-                  {q.label}
-                </button>
-              ))}
+          <div className="space-y-3 p-3">
+            <Step n={1} tone="amber" label="時間" value={end !== null ? `${formatHours(end - slot.start)} 時間` : undefined}>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <div className="mb-1 text-[11px] font-bold text-ink-2">開始(自動)</div>
+                  <div className="flex min-h-[48px] items-center rounded-btn border border-line bg-white px-3 text-[18px] font-extrabold text-navy">
+                    {formatTime(slot.start)}
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="endTime" className="mb-1 block text-[11px] font-bold text-ink-2">
+                    終了
+                  </label>
+                  <select
+                    id="endTime"
+                    value={end ?? ""}
+                    onChange={(e) => patch({ end: e.target.value === "" ? null : Number(e.target.value) })}
+                    className="input min-h-[48px] text-[18px] font-extrabold text-navy"
+                  >
+                    <option value="">選ぶ</option>
+                    {timeOptions(slot.start + STEP_MIN, slot.end).map((t) => (
+                      <option key={t} value={t}>
+                        {formatTime(t)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {DURATION_SHORTCUTS.filter((m) => slot.start + m <= slot.end).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={end === slot.start + m}
+                    onClick={() => patch({ end: slot.start + m })}
+                    className={`${tintClass(end === slot.start + m, "amber")} flex-1 whitespace-nowrap`}
+                  >
+                    {m < 60 ? `${m} 分` : `${formatHours(m)} 時間`}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-ink-2">
+                いちばん近い 30 分に丸めます(8:10 → 8:00、8:20 → 8:30)。電話などの中断は、15 分以上なら 1 行、15 分未満は前後の作業に含めます。
+              </p>
+            </Step>
+
+            <div className="rounded-btn border border-line bg-graybg p-3">
+              <div className="mb-2 text-[12px] font-bold text-ink-2">休憩・電話・会議など(押すと、すぐ 1 行入ります)</div>
+              <div className="grid grid-cols-2 gap-2">
+                {quickRows.map((q) => (
+                  <button key={q.key} type="button" onClick={() => addQuickRow(q)} className={tintClass(false, CATEGORY_TONE[q.category])}>
+                    {q.label}
+                    <span className="ml-1 text-[11px] font-medium opacity-80">
+                      {formatHours((end ?? Math.min(slot.start + q.minutes, slot.end)) - slot.start)}h
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] text-ink-3">長さを変えるときは、先に上の「終了」を選んでください。</p>
             </div>
-          </ChoiceGroup>
 
-          <div className="space-y-4 border-t border-line pt-4">
-            <ChoiceGroup label="工程">
+            <div className="flex items-center gap-2 text-[11px] font-bold text-ink-3">
+              <span className="h-px flex-1 bg-line" />
+              工番の付く作業は、下の 2 〜 5 を選ぶ
+              <span className="h-px flex-1 bg-line" />
+            </div>
+
+            <Step n={2} tone="blue" label="工程" value={process ? `${process.no} ${process.name}` : undefined}>
               <div className="grid grid-cols-2 gap-2">
                 {processes.map((p) => (
                   <button
@@ -479,200 +610,203 @@ export function FactoryReportForm({
                     type="button"
                     aria-pressed={draft.processNo === p.no}
                     onClick={() => patch({ processNo: p.no })}
-                    className={`${choiceClass(draft.processNo === p.no)} text-left`}
+                    className={`${choiceClass(draft.processNo === p.no, "blue")} text-left`}
                   >
-                    <span className="mr-1 opacity-70">{p.no}</span>
+                    <span className={`mr-1 ${draft.processNo === p.no ? "opacity-80" : "text-blue"}`}>{p.no}</span>
                     {p.name}
                   </button>
                 ))}
               </div>
-            </ChoiceGroup>
+            </Step>
 
-            {jobRequired ? (
-              <ChoiceGroup label="工番(朝礼で指示された番号)">
-                <div className="grid grid-cols-3 gap-2">
-                  {orderedJobs.map((j) => (
+            <Step
+              n={3}
+              tone="teal"
+              label="工番"
+              value={!jobRequired ? "書かない" : draft.jobUnknown ? (draft.site ?? "分からない") : (draft.jobNo ?? undefined)}
+            >
+              {jobRequired ? (
+                <>
+                  <div className="grid grid-cols-3 gap-2">
+                    {orderedJobs.map((j) => (
+                      <button
+                        key={j.no}
+                        type="button"
+                        aria-pressed={!draft.jobUnknown && draft.jobNo === j.no}
+                        onClick={() => patch({ jobNo: j.no, jobUnknown: false, site: null })}
+                        className={choiceClass(!draft.jobUnknown && draft.jobNo === j.no, "teal")}
+                      >
+                        {j.no}
+                      </button>
+                    ))}
                     <button
-                      key={j.no}
                       type="button"
-                      aria-pressed={!draft.jobUnknown && draft.jobNo === j.no}
-                      onClick={() => patch({ jobNo: j.no, jobUnknown: false, site: null })}
-                      className={choiceClass(!draft.jobUnknown && draft.jobNo === j.no)}
+                      aria-pressed={draft.jobUnknown}
+                      onClick={() => patch({ jobUnknown: !draft.jobUnknown, site: null })}
+                      className={`${tintClass(draft.jobUnknown, "amber")} col-span-3`}
                     >
-                      {j.no}
+                      工番が分からない
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    aria-pressed={draft.jobUnknown}
-                    onClick={() => patch({ jobUnknown: !draft.jobUnknown, site: null })}
-                    className={`${choiceClass(draft.jobUnknown)} col-span-3`}
-                  >
-                    工番が分からない
-                  </button>
-                </div>
-                {draft.jobUnknown && (
-                  <div className="mt-2">
-                    <p className="mb-1.5 text-[11px] text-ink-3">工番は空欄で出します。どの現場の作業か、選んでください。</p>
-                    <div className="grid grid-cols-3 gap-2" role="group" aria-label="現場">
-                      {sites.map((site) => (
-                        <button
-                          key={site}
-                          type="button"
-                          aria-pressed={draft.site === site}
-                          onClick={() => patch({ site })}
-                          className={choiceClass(draft.site === site)}
-                        >
-                          {site}
-                        </button>
-                      ))}
-                    </div>
                   </div>
-                )}
-              </ChoiceGroup>
-            ) : (
-              <p className="text-[11px] text-ink-3">900 番台の工程は、工番を書きません。</p>
-            )}
-
-            <ChoiceGroup label="終了の時刻">
-              <div className="grid grid-cols-4 gap-2">
-                {timeOptions(slot.start + STEP_MIN, slot.end).map((t) => (
-                  <button key={t} type="button" aria-pressed={end === t} onClick={() => patch({ end: t })} className={choiceClass(end === t)}>
-                    {formatTime(t)}
-                  </button>
-                ))}
-              </div>
-              {end !== null && (
-                <p className="mt-1 text-[11px] text-ink-3">
-                  {formatTime(slot.start)} 〜 {formatTime(end)}({formatHours(end - slot.start)} 時間)
-                </p>
+                  {draft.jobUnknown && (
+                    <div className="mt-2">
+                      <p className="mb-1.5 text-[11px] text-ink-2">工番は空欄で出します。どの現場の作業か、選んでください。</p>
+                      <div className="grid grid-cols-3 gap-2" role="group" aria-label="現場">
+                        {sites.map((site) => (
+                          <button
+                            key={site}
+                            type="button"
+                            aria-pressed={draft.site === site}
+                            onClick={() => patch({ site })}
+                            className={choiceClass(draft.site === site, "amber")}
+                          >
+                            {site}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-[12px] text-ink-2">900 番台の工程は、工番を書きません。</p>
               )}
-            </ChoiceGroup>
+            </Step>
 
-            <ChoiceGroup label="作業区分">
+            <Step n={4} tone={CATEGORY_TONE[draft.category]} label="作業区分" value={CATEGORY_LABEL[draft.category]}>
               <div className="grid grid-cols-3 gap-2">
                 {JOB_CATEGORIES.map((c) => (
                   <button
                     key={c}
                     type="button"
                     aria-pressed={draft.category === c}
-                    onClick={() => patch({ category: c })}
-                    className={choiceClass(draft.category === c)}
+                    onClick={() =>
+                      patch({ category: c, memoTags: draft.memoTags.filter((t) => !(CATEGORY_MEMO_PRESETS[draft.category] ?? []).includes(t)) })
+                    }
+                    className={tintClass(draft.category === c, CATEGORY_TONE[c])}
                   >
                     {CATEGORY_LABEL[c]}
                   </button>
                 ))}
               </div>
-              <p className="mt-1 text-[11px] text-ink-3">手直し = やり直し / 手待ち = 材料・指示待ち</p>
-            </ChoiceGroup>
+              {(CATEGORY_MEMO_PRESETS[draft.category] ?? []).length > 0 && (
+                <div className="mt-2">
+                  <div className="mb-1.5 text-[11px] font-bold text-ink-2">
+                    {draft.category === "waiting" ? "何を待ちましたか(メモに入ります)" : "何を直しましたか(メモに入ります)"}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(CATEGORY_MEMO_PRESETS[draft.category] ?? []).map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        aria-pressed={draft.memoTags.includes(tag)}
+                        onClick={() => toggleMemoTag(tag)}
+                        className={`${tintClass(draft.memoTags.includes(tag), CATEGORY_TONE[draft.category])} flex-1 whitespace-nowrap`}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <p className="mt-1.5 text-[11px] text-ink-2">手直し = やり直し / 手待ち = 材料・図面・指示待ち。迷ったら「通常」にして、メモに一言。</p>
+            </Step>
 
             {draft.category !== "waiting" && (
-              <ChoiceGroup label={`作業量${process ? `(${process.unit})` : ""}`}>
-                <output
-                  id="quantity"
-                  aria-live="polite"
-                  className="mb-2 flex min-h-[48px] items-center justify-end gap-2 rounded-btn border border-line bg-white px-3 text-[22px] font-extrabold text-navy"
-                >
-                  {draft.quantity === "" ? <span className="text-[13px] font-medium text-ink-3">数字を押してください</span> : draft.quantity}
-                  <span className="text-[13px] font-bold text-ink-2">{process?.unit ?? ""}</span>
-                </output>
-                <div className="grid grid-cols-3 gap-2">
-                  {["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0"].map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => pressDigit(k)}
-                      aria-label={k === "." ? "小数点" : `数字 ${k}`}
-                      className={`${choiceClass(false)} text-[17px]`}
-                    >
-                      {k}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => pressDigit("back")}
-                    aria-label="1 文字消す"
-                    className={`${choiceClass(false)} flex items-center justify-center`}
+              <Step
+                n={5}
+                tone="purple"
+                label="作業量"
+                value={draft.quantity === "" ? "書かない" : `${draft.quantity} ${process?.unit ?? ""}`}
+              >
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => stepQuantity(-1)} aria-label="1 減らす" className={`${tintClass(false, "purple")} flex w-12 flex-shrink-0 items-center justify-center`}>
+                    <Minus aria-hidden className="h-5 w-5" />
+                  </button>
+                  <label htmlFor="quantity" className="sr-only">
+                    作業量
+                  </label>
+                  <select
+                    id="quantity"
+                    value={draft.quantity}
+                    onChange={(e) => patch({ quantity: e.target.value })}
+                    className="input min-h-[48px] flex-1 text-center text-[18px] font-extrabold text-purple"
                   >
-                    <Delete aria-hidden className="h-5 w-5" />
+                    <option value="">書かない</option>
+                    {Array.from({ length: QUANTITY_MAX }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" onClick={() => stepQuantity(1)} aria-label="1 増やす" className={`${tintClass(false, "purple")} flex w-12 flex-shrink-0 items-center justify-center`}>
+                    <Plus aria-hidden className="h-5 w-5" />
                   </button>
                 </div>
-              </ChoiceGroup>
+                <p className="mt-1.5 text-[11px] text-ink-2">単位: {process?.unit ?? "工程を選ぶと出ます"}</p>
+              </Step>
             )}
 
-            <ChoiceGroup label="あてはまるものがあれば押す">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  aria-pressed={draft.unexpected}
-                  onClick={() => patch({ unexpected: !draft.unexpected })}
-                  className={choiceClass(draft.unexpected)}
-                >
-                  突発の作業
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={draft.estimated}
-                  onClick={() => patch({ estimated: !draft.estimated })}
-                  className={choiceClass(draft.estimated)}
-                >
-                  思い出して書いた
-                </button>
-              </div>
-              {draft.unexpected && end !== null && end - slot.start < UNEXPECTED_MIN && (
-                <p className="mt-1 text-[11px] text-amber">1 時間未満の突発は、書かなくてかまいません(元の作業の時間に含めます)。</p>
-              )}
-              {draft.estimated && <p className="mt-1 text-[11px] text-ink-3">メモに「推定」と入ります。</p>}
-            </ChoiceGroup>
-
-            <ChoiceGroup label="メモ(付けたいときだけ押す)">
-              <div className="grid grid-cols-2 gap-2">
-                {memoPresets.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    aria-pressed={draft.memoTags.includes(tag)}
-                    onClick={() => toggleMemoTag(tag)}
-                    className={choiceClass(draft.memoTags.includes(tag))}
-                  >
-                    {tag}
+            <details className="rounded-btn border border-line bg-graybg">
+              <summary className="flex min-h-[44px] cursor-pointer items-center px-3 text-[12px] font-bold text-ink-2">
+                そのほか(突発・思い出して書いた・メモ)
+                {(draft.unexpected || draft.estimated || draft.memoTags.length > 0 || draft.memoText.trim() !== "") && (
+                  <span className="pill-amber ml-2">入力あり</span>
+                )}
+              </summary>
+              <div className="space-y-3 px-3 pb-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" aria-pressed={draft.unexpected} onClick={() => patch({ unexpected: !draft.unexpected })} className={tintClass(draft.unexpected, "amber")}>
+                    突発の作業
                   </button>
-                ))}
+                  <button type="button" aria-pressed={draft.estimated} onClick={() => patch({ estimated: !draft.estimated })} className={choiceClass(draft.estimated, "gray")}>
+                    思い出して書いた
+                  </button>
+                </div>
+                {draft.unexpected && end !== null && end - slot.start < UNEXPECTED_MIN && (
+                  <p className="text-[11px] text-amber">1 時間未満の突発は、書かなくてかまいません(元の作業の時間に含めます)。</p>
+                )}
+                {draft.estimated && <p className="text-[11px] text-ink-2">メモに「推定」と入ります。</p>}
+                <div>
+                  <div className="mb-1.5 text-[11px] font-bold text-ink-2">メモ(付けたいときだけ押す)</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {memoPresets.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        aria-pressed={draft.memoTags.includes(tag)}
+                        onClick={() => toggleMemoTag(tag)}
+                        className={choiceClass(draft.memoTags.includes(tag), "gray")}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="memo" className="mb-1 block text-[11px] font-bold text-ink-2">
+                    ほかのことを文字で書く(書かなくてかまいません)
+                  </label>
+                  <input id="memo" type="text" value={draft.memoText} maxLength={100} onChange={(e) => patch({ memoText: e.target.value })} className="input" />
+                </div>
               </div>
-              <details className="mt-2">
-                <summary className="flex min-h-[44px] cursor-pointer items-center text-[12px] font-bold text-blue">
-                  ほかのことを文字で書く
-                </summary>
-                <label htmlFor="memo" className="sr-only">
-                  メモ(文字で書く)
-                </label>
-                <input
-                  id="memo"
-                  type="text"
-                  value={draft.memoText}
-                  maxLength={100}
-                  onChange={(e) => patch({ memoText: e.target.value })}
-                  className="input"
-                />
-              </details>
-            </ChoiceGroup>
+            </details>
 
             {error && (
-              <p role="alert" className="text-[12px] font-bold text-red">
+              <p role="alert" className="rounded-btn bg-red-bg px-3 py-2 text-[13px] font-bold text-red">
                 {error}
               </p>
             )}
 
-            <button type="button" onClick={addRow} className="btn-primary flex w-full items-center justify-center gap-1.5 py-3 text-[14px]">
+            <button type="button" onClick={addRow} className="btn-primary flex w-full items-center justify-center gap-1.5 py-3.5 text-[15px]">
               <Plus aria-hidden className="h-4 w-4" />
               この行を足す
             </button>
           </div>
         </section>
       ) : (
-        <div role="status" className="panel-pad flex items-start gap-3 border-emerald-200 bg-emerald-50">
-          <CircleCheck aria-hidden className="mt-0.5 h-5 w-5 flex-shrink-0 text-emerald-600" />
-          <p className="text-[12px] leading-relaxed text-emerald-900">
+        <div role="status" className="panel-pad flex items-start gap-3 border-teal/40 bg-teal-bg">
+          <CircleCheck aria-hidden className="mt-0.5 h-5 w-5 flex-shrink-0 text-teal" />
+          <p className="text-[13px] font-bold leading-relaxed text-ink">
             出勤から退勤まで、すべての時間が埋まりました。内容を確かめて提出してください。
           </p>
         </div>
@@ -730,12 +864,58 @@ export function FactoryReportForm({
   );
 }
 
-function ChoiceGroup({ label, children }: { label: string; children: React.ReactNode }) {
+/** 番号と色の付いた、入力の 1 区切り。右に、いま選んでいる内容を出す */
+function Step({ n, tone, label, value, children }: { n: number; tone: Tone; label: string; value?: string; children: React.ReactNode }) {
+  const id = `step-${n}`;
   return (
-    <fieldset>
-      <legend className="mb-1.5 text-[11px] font-bold text-ink-2">{label}</legend>
+    <div role="group" aria-labelledby={id} className={`rounded-btn border p-3 ${TONE[tone].box}`}>
+      <div className="mb-2 flex items-center gap-2">
+        <span aria-hidden className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold text-white ${TONE[tone].dot}`}>
+          {n}
+        </span>
+        <span id={id} className={`text-[14px] font-extrabold ${TONE[tone].text}`}>
+          {label}
+        </span>
+        {value && <span className="ml-auto truncate rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-ink">{value}</span>}
+      </div>
       {children}
-    </fieldset>
+    </div>
+  );
+}
+
+/** 出勤から退勤までを、作業区分の色の帯で見せる(空いている時間は白) */
+function DayBar({ clockIn, clockOut, rows, gaps }: { clockIn: number; clockOut: number; rows: ReportRow[]; gaps: { start: number; end: number }[] }) {
+  const total = clockOut - clockIn;
+  const parts = [
+    ...rows.map((r) => ({ start: Math.max(r.start, clockIn), end: Math.min(r.end, clockOut), cls: CATEGORY_BAR[r.category] })),
+    ...gaps.map((g) => ({ start: g.start, end: g.end, cls: "bg-white" })),
+  ]
+    .filter((x) => x.end > x.start)
+    .sort((a, b) => a.start - b.start);
+  const used = CATEGORY_ORDER.filter((c) => rows.some((r) => r.category === c));
+  return (
+    <div className="panel px-3 py-2.5" aria-hidden>
+      <div className="flex h-4 overflow-hidden rounded-full border border-line bg-white">
+        {parts.map((x) => (
+          <span key={`${x.start}-${x.end}`} className={`${x.cls} border-r border-white/70 last:border-r-0`} style={{ width: `${((x.end - x.start) / total) * 100}%` }} />
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] font-bold text-ink-3">
+        <span>{formatTime(clockIn)}</span>
+        <span>{gaps.length > 0 ? "白いところが、まだ書いていない時間" : "すべて埋まりました"}</span>
+        <span>{formatTime(clockOut)}</span>
+      </div>
+      {used.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-2">
+          {used.map((c) => (
+            <span key={c} className="inline-flex items-center gap-1">
+              <span className={`h-2.5 w-2.5 rounded-sm ${CATEGORY_BAR[c]}`} />
+              {CATEGORY_LABEL[c]}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -81,10 +81,30 @@ export type QuickRow = {
 };
 
 export const QUICK_ROWS: QuickRow[] = [
-  { key: "lunch", label: "昼休憩 1 時間", content: "昼休憩", category: "break", minutes: 60 },
-  { key: "break", label: "休憩 30 分", content: "休憩", category: "break", minutes: 30 },
-  { key: "phone", label: "電話対応 30 分", content: "電話対応", category: "indirect", minutes: 30 },
-  { key: "clean", label: "片付け・清掃 30 分", content: "片付け・清掃", category: "indirect", minutes: 30 },
-  { key: "help", label: "段取りの手伝い 30 分", content: "段取りの手伝い", category: "indirect", minutes: 30 },
-  { key: "wait", label: "材料・指示待ち 30 分", content: "材料・指示待ち", category: "waiting", minutes: 30 },
+  { key: "lunch", label: "昼休憩", content: "昼休憩", category: "break", minutes: 60 },
+  { key: "break", label: "小休憩", content: "小休憩", category: "break", minutes: 30 },
+  { key: "phone", label: "電話対応", content: "電話対応", category: "indirect", minutes: 30 },
+  { key: "clean", label: "片付け・清掃", content: "片付け・清掃", category: "indirect", minutes: 30 },
+  { key: "help", label: "段取りの手伝い", content: "段取りの手伝い", category: "indirect", minutes: 30 },
+  { key: "meeting", label: "会議", content: "会議", category: "indirect", minutes: 30 },
+  { key: "wait", label: "材料・指示待ち", content: "材料・指示待ち", category: "waiting", minutes: 30 },
 ];
+
+/** 作業区分ごとに、メモへ一言入れる言葉(手順書: 手待ちは原因を、手直しは内容をメモに書く) */
+export const CATEGORY_MEMO_PRESETS: Partial<Record<WorkCategory, string[]>> = {
+  rework: ["溶接の補修", "寸法の修正"],
+  waiting: ["材料待ち", "図面待ち", "指示待ち"],
+};
+
+/** 画面で選べる日付(今日と、さかのぼって入れる日) */
+export type ReportDate = { label: string; short: string };
+
+/** 今日から過去 days 日ぶんの日付を作る(日本時間) */
+export function recentDates(now: Date, days = 7): ReportDate[] {
+  const long = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric", weekday: "short" });
+  const short = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "numeric", day: "numeric" });
+  return Array.from({ length: days }, (_, i) => {
+    const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+    return { label: long.format(d), short: short.format(d) };
+  });
+}

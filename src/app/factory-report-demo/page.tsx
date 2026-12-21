@@ -7,6 +7,7 @@ import {
   SAMPLE_PROCESSES,
   SAMPLE_SELF,
   SAMPLE_SITES,
+  recentDates,
 } from "@/features/factory-report/sample-masters";
 import { FactoryReportForm } from "@/app/(authenticated)/sp/factory-report/FactoryReportForm";
 
@@ -26,19 +27,8 @@ export const metadata: Metadata = {
  */
 export default function FactoryReportDemoPage() {
   const now = new Date();
-  const today = new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  }).format(now);
-  const todayShort = new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-  }).format(now);
+  // 日付はサーバーで決める(スマホの時計のずれに左右されないように)。さかのぼって入れる日も選べる
+  const dates = recentDates(new Date());
 
   return (
     <main className="mx-auto max-w-md px-4 py-4">
@@ -47,8 +37,7 @@ export default function FactoryReportDemoPage() {
         <span className="pill-amber">デモ</span>
       </div>
       <FactoryReportForm
-        today={today}
-        todayShort={todayShort}
+        dates={dates}
         self={{ ...SAMPLE_SELF, name: "見本 太郎" }}
         members={SAMPLE_MEMBERS}
         processes={SAMPLE_PROCESSES}

@@ -8,6 +8,7 @@ import {
   SAMPLE_PROCESSES,
   SAMPLE_SELF,
   SAMPLE_SITES,
+  recentDates,
 } from "@/features/factory-report/sample-masters";
 import { FactoryReportForm } from "./FactoryReportForm";
 
@@ -27,19 +28,8 @@ export default async function FactoryReportSamplePage() {
   const session = await requireSession();
 
   // 日付はサーバーで決める(スマホの時計や表示のずれに左右されないように)
-  const today = new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  }).format(new Date());
-  const todayShort = new Intl.DateTimeFormat("ja-JP", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-  }).format(new Date());
+  // 日付はサーバーで決める(スマホの時計のずれに左右されないように)。さかのぼって入れる日も選べる
+  const dates = recentDates(new Date());
 
   return (
     <div className="px-4 py-4 max-w-md mx-auto">
@@ -53,8 +43,7 @@ export default async function FactoryReportSamplePage() {
       </div>
 
       <FactoryReportForm
-        today={today}
-        todayShort={todayShort}
+        dates={dates}
         self={{ ...SAMPLE_SELF, name: session.displayName }}
         members={SAMPLE_MEMBERS}
         memoPresets={MEMO_PRESETS}

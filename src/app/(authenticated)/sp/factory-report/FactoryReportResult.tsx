@@ -11,9 +11,18 @@ import {
   type SheetRow,
 } from "@/features/factory-report/cost";
 import { CATEGORY_LABEL, formatHours, formatTime, type ReportRow } from "@/features/factory-report/timeline";
-import type { SampleWorker } from "@/features/factory-report/sample-masters";
+import type { Job, SampleWorker } from "@/features/factory-report/sample-masters";
 
 export type Stage = "input" | "manager" | "sheet";
+
+/** 行の左のふちの色(入力の画面と同じ: 通常=青 / 手直し=赤 / 手待ち=橙 / 間接=紫 / 休憩=緑) */
+const EDGE: Record<ReportRow["category"], string> = {
+  normal: "border-l-blue",
+  rework: "border-l-red",
+  waiting: "border-l-amber",
+  indirect: "border-l-purple",
+  break: "border-l-teal",
+};
 
 const STAGES: { key: Stage; label: string; who: string }[] = [
   { key: "input", label: "入力", who: "作業者" },
@@ -63,9 +72,16 @@ export function ManagerView({
   clockOut,
   rows,
   checks,
+  jobs,
+  fixedIds,
+  onAssignJob,
   onBack,
   onApprove,
 }: {
+  jobs: Job[];
+  /** 工場長が工番を直した行 */
+  fixedIds: string[];
+  onAssignJob: (rowId: string, jobNo: string) => void;
   today: string;
   /** 日報を入れた人(本人、または代わりに入れたリーダー) */
   writerName: string;
@@ -141,7 +157,7 @@ export function ManagerView({
           {rows.map((r) => {
             const needsLook = r.jobNo === null && r.processNo !== null && r.processNo < 900;
             return (
-              <li key={r.id} className={`panel-pad py-3 text-[12px] ${needsLook ? "border-amber/60 bg-amber-bg/30" : ""}`}>
+              <li key={r.id} className={`panel border-l-[6px] px-3 py-3 text-[12px] ${EDGE[r.category]} ${needsLook ? "bg-amber-bg/40" : ""}`}>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="font-extrabold text-navy">
                     {formatTime(r.start)} 〜 {formatTime(r.end)}
@@ -159,6 +175,24 @@ export function ManagerView({
                   {r.unexpected ? " / 突発" : ""}
                 </div>
                 {r.memo && <div className="mt-0.5 text-[11px] text-ink-3">メモ: {r.memo}</div>}
+                {fixedIds.includes(r.id) && <span className="pill-teal mt-1.5">確認済</span>}
+                {needsLook && (
+                  <div className="mt-2">
+                    <div className="mb-1.5 text-[11px] font-bold text-amber">メモの現場名を見て、工番を選んでください</div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {jobs.map((j) => (
+                        <button
+                          key={j.no}
+                          type="button"
+                          onClick={() => onAssignJob(r.id, j.no)}
+                          className="min-h-[44px] rounded-btn border border-teal/40 bg-teal-bg text-[13px] font-bold text-teal"
+                        >
+                          {j.no}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -167,7 +201,7 @@ export function ManagerView({
 
       {attention.length > 0 && (
         <p role="status" className="rounded-btn bg-amber-bg px-3 py-2 text-[12px] font-bold text-amber">
-          要確認が {attention.length} 件あります。本番では、この画面で工番を直してから承認できます。
+          要確認が {attention.length} 件あります。工番のボタンが出ている行で選ぶと、直せます(空欄のまま承認もできます)。
         </p>
       )}
 
@@ -189,9 +223,11 @@ export function SheetView({
   writerName,
   worker,
   rows,
+  fixedIds,
   onReset,
   onNext,
 }: {
+  fixedIds: string[];
   dateLabel: string;
   writerName: string;
   worker: SampleWorker;
@@ -220,7 +256,7 @@ export function SheetView({
           「作業日報」シートと同じ列
         </h2>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[66rem] border-collapse text-[11px]">
+          <table className="w-full min-w-[72rem] border-collapse text-[11px]">
             <thead>
               <tr className="bg-graybg text-left text-ink-2">
                 {[
@@ -238,6 +274,7 @@ export function SheetView({
                   "単価(円/h)",
                   "実際原価(円)",
                   "メモ",
+                  "読取チェック",
                   "突発",
                   "記入者",
                 ].map((h) => (
@@ -264,6 +301,13 @@ export function SheetView({
                   <td className={`${cell} text-right`}>{r.rateYen?.toLocaleString("ja-JP") ?? ""}</td>
                   <td className={`${cell} text-right`}>{r.costYen ? r.costYen.toLocaleString("ja-JP") : ""}</td>
                   <td className={cell}>{r.memo}</td>
+                  <td className={cell}>
+                    {fixedIds.includes(r.id)
+                      ? "確認済"
+                      : r.jobNo === "" && r.processNo !== null && r.processNo < 900
+                        ? "要確認"
+                        : ""}
+                  </td>
                   <td className={cell}>{r.unexpected ? "○" : ""}</td>
                   <td className={cell}>{writerName}</td>
                 </tr>
@@ -271,7 +315,9 @@ export function SheetView({
             </tbody>
           </table>
         </div>
-        <p className="text-[11px] text-ink-3">表は横に動かせます。標準時間と単価は見本の数字です。</p>
+        <p className="text-[11px] text-ink-3">
+          表は横に動かせます。標準時間と単価は見本の数字です。「読取チェック」は、紙の読み取りがないので、工場長が直した行(確認済)と、工番が空欄のままの行(要確認)だけに入ります。
+        </p>
       </section>
 
       <section className="panel-pad space-y-2" aria-labelledby="job-head">
