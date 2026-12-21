@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ChevronDown, CircleAlert, CircleCheck, ClipboardList, Copy, Minus, Plus, Trash2, Users } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, CircleCheck, Copy, Minus, Plus, Users } from "lucide-react";
 import {
   CATEGORY_LABEL,
   CATEGORY_ORDER,
@@ -29,6 +29,7 @@ import {
   type SampleWorker,
 } from "@/features/factory-report/sample-masters";
 import { ManagerView, SheetView, StageSteps, type Stage } from "./FactoryReportResult";
+import { Timetable } from "./Timetable";
 import { PaperSheet, isPartial, paperToRows, rowsToPaper, type PaperRow } from "./PaperSheet";
 
 /** 出勤・退勤として選べる範囲(5:00〜23:00) */
@@ -128,11 +129,8 @@ const EMPTY_REPORT: DayReport = { clockIn: DEFAULT_CLOCK_IN, clockOut: DEFAULT_C
 /** 用紙の形で入れるときは、紙と同じく、何も書いていないところから始める */
 const EMPTY_PAPER_REPORT: DayReport = { clockIn: DEFAULT_CLOCK_IN, clockOut: DEFAULT_CLOCK_OUT, rows: [] };
 
-/** 入力のしかた: 用紙と同じ表のマスを押す / 朝礼の指示を押す */
+/** 入力のしかた: 用紙と同じ表のマスを押す / 時間割を塗る */
 type Mode = "paper" | "easy";
-
-/** かんたん入力で、いま選んでいるもの(朝礼の指示 / 休憩・電話など) */
-type Pick = { kind: "plan"; index: number } | { kind: "quick"; key: string };
 
 /** 色の役割: 時間=橙 / 工程=青 / 工番=緑 / 作業量=紫。作業区分は CATEGORY_TONE */
 type Tone = "blue" | "teal" | "amber" | "purple" | "red" | "gray";
@@ -154,14 +152,7 @@ const CATEGORY_TONE: Record<WorkCategory, Tone> = {
   break: "teal",
 };
 
-/** 行の左のふちと、1 日の帯の色 */
-const CATEGORY_EDGE: Record<WorkCategory, string> = {
-  normal: "border-l-blue",
-  rework: "border-l-red",
-  waiting: "border-l-amber",
-  indirect: "border-l-purple",
-  break: "border-l-teal",
-};
+/** 1 日の帯の色 */
 const CATEGORY_BAR: Record<WorkCategory, string> = {
   normal: "bg-blue",
   rework: "bg-red",
@@ -214,9 +205,6 @@ export function FactoryReportForm({
   const [mode, setMode] = useState<Mode>("paper");
   /** 用紙の形の、書きかけのマスも含めた内容(作業者ごと) */
   const [paper, setPaper] = useState<Record<string, PaperRow[]>>({});
-  const [pick, setPick] = useState<Pick | null>(null);
-  /** 指示の作業量を変えたとき(空は、指示の目安のまま) */
-  const [planQuantity, setPlanQuantity] = useState("");
   /** 指示にない作業などを、くわしく入れる欄を開いているか */
   const [detailOpen, setDetailOpen] = useState(false);
   /** 工場長が工番を直した行 */
@@ -341,12 +329,6 @@ export function FactoryReportForm({
     dropPaper();
   }
 
-  /** 指示の作業量のうち、まだ入れていない分(同じ指示を 2 回に分けて入れても、二重に数えないように) */
-  function planRemaining(item: PlanItem): number {
-    const done = rows.filter((r) => r.jobNo === item.jobNo && r.processNo === item.processNo).reduce((sum, r) => sum + (r.quantity ?? 0), 0);
-    return Math.max(0, item.quantity - done);
-  }
-
   const paperRows = paper[worker.code] ?? rowsToPaper(sorted);
   const partialCount = mode === "paper" ? paperRows.filter(isPartial).length : 0;
 
@@ -364,36 +346,6 @@ export function FactoryReportForm({
   function switchMode(next: Mode) {
     setMode(next);
     setPaper({});
-    setPick(null);
-    setError(null);
-  }
-
-  /** かんたん入力: 選んだ作業を、押した時刻まで 1 行で入れる */
-  function addPicked(endAt: number) {
-    if (!pick) return;
-    const base = { id: crypto.randomUUID(), start, end: endAt, unexpected: false, memo: "" };
-    if (pick.kind === "plan") {
-      const item = plan[pick.index];
-      const proc = item ? processes.find((p) => p.no === item.processNo) : undefined;
-      if (!item || !proc) return;
-      const quantity = planQuantity === "" ? planRemaining(item) : Number(planQuantity);
-      updateReport({
-        rows: [...rows, { ...base, jobNo: item.jobNo, processNo: proc.no, content: proc.name, quantity: quantity > 0 ? quantity : null, unit: proc.unit, category: "normal" }],
-      });
-    } else {
-      const q = quickRows.find((x) => x.key === pick.key);
-      if (!q) return;
-      updateReport({ rows: [...rows, { ...base, jobNo: null, processNo: null, content: q.content, quantity: null, unit: "", category: q.category }] });
-    }
-    setPick(null);
-    setPlanQuantity("");
-    setDraft(EMPTY_DRAFT);
-  }
-
-  function choose(next: Pick) {
-    const same = pick !== null && JSON.stringify(pick) === JSON.stringify(next);
-    setPick(same ? null : next);
-    setPlanQuantity("");
     setError(null);
   }
 
@@ -405,7 +357,6 @@ export function FactoryReportForm({
   }
 
   function switchWorker(code: string) {
-    setPick(null);
     setActiveCode(code);
     setDraft(EMPTY_DRAFT);
     setError(null);
@@ -600,7 +551,7 @@ export function FactoryReportForm({
         {(
           [
             { key: "paper", label: "用紙と同じ形", sub: "マスを押して書く" },
-            { key: "easy", label: "かんたん入力", sub: "朝礼の指示を押す" },
+            { key: "easy", label: "時間割を塗る", sub: "作業を選んで、時間を押す" },
           ] as const
         ).map((m) => (
           <button
@@ -647,175 +598,34 @@ export function FactoryReportForm({
         </section>
       ) : (
         <>
-      {/* 書いた行 */}
+      {/* 時間割を塗る */}
       <section aria-labelledby="rows-heading" className="space-y-2">
         <h2 id="rows-heading" className="px-1 text-[13px] font-extrabold text-navy">
-          {worker.name} の今日の作業({rows.length} 行)
+          {worker.name} の今日の時間割({rows.length} 行)
         </h2>
         <DayBar clockIn={clockIn} clockOut={clockOut} rows={sorted} gaps={gaps} />
-        {sorted.length === 0 ? (
-          <div className="panel-pad space-y-3 py-5 text-center text-[12px] text-ink-3">
-            <p>まだ行がありません。下から、最初の作業を足してください。</p>
-            {copySource && (
-              <button
-                type="button"
-                onClick={() => copyFrom(copySource)}
-                className={`${tintClass(false, "blue")} inline-flex w-full items-center justify-center gap-1.5`}
-              >
-                <Copy aria-hidden className="h-4 w-4" />
-                {copySource.name} と同じ内容にする
-              </button>
-            )}
-          </div>
-        ) : (
-          <ol className="space-y-2">
-            {sorted.map((row, index) => (
-              <li key={row.id} className={`panel flex items-start gap-3 border-l-[6px] py-3 pl-3 pr-2 ${CATEGORY_EDGE[row.category]}`}>
-                <div className="w-[4.5rem] flex-shrink-0 text-[14px] font-extrabold leading-tight text-navy">
-                  <span className="block text-[10px] font-bold text-ink-3">No.{index + 1}</span>
-                  {formatTime(row.start)}
-                  <span className="block text-[11px] font-bold text-ink-3">〜 {formatTime(row.end)}</span>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[14px] font-bold text-ink">
-                    {row.processNo !== null && <span className="mr-1 text-ink-3">{row.processNo}</span>}
-                    {row.content}
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2">
-                    <span className={CATEGORY_PILL[row.category]}>{CATEGORY_LABEL[row.category]}</span>
-                    {row.jobNo && <span className="pill-teal">工番 {row.jobNo}</span>}
-                    {row.quantity !== null && (
-                      <span className="font-bold text-purple">
-                        {row.quantity} {row.unit}
-                      </span>
-                    )}
-                    {row.unexpected && <span className="pill-amber">突発</span>}
-                  </div>
-                  {row.memo && <div className="mt-1 text-[11px] text-ink-3">メモ: {row.memo}</div>}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => updateReport({ rows: rows.filter((r) => r.id !== row.id) })}
-                  aria-label={`${formatTime(row.start)} からの行を消す`}
-                  className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-btn text-ink-3 hover:bg-red-bg hover:text-red"
-                >
-                  <Trash2 aria-hidden className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ol>
+        {copySource && (
+          <button type="button" onClick={() => copyFrom(copySource)} className={`${tintClass(false, "blue")} inline-flex w-full items-center justify-center gap-1.5`}>
+            <Copy aria-hidden className="h-4 w-4" />
+            {copySource.name} と同じ内容にする
+          </button>
         )}
+        <Timetable rows={sorted} onChange={(next) => updateReport({ rows: next })} clockIn={clockIn} clockOut={clockOut} plan={plan} processes={processes} quickRows={quickRows} />
       </section>
 
       {/* 次の行を足す */}
       {slot ? (
         <section className="overflow-hidden rounded-card border-2 border-navy/40 bg-white" aria-labelledby="add-heading">
           <h2 id="add-heading" className="bg-navy-2 px-4 py-2.5 text-[15px] font-extrabold text-white">
-            {formatTime(start)} からの作業を足す
+            手直し・工番が分からないときなど({formatTime(start)} から)
           </h2>
 
           <div className="space-y-3 p-3">
-            {/* かんたん入力: 朝礼の指示を押す → 終わった時刻を押す */}
-            <div className="rounded-btn border border-blue/30 bg-blue-bg/40 p-3">
-              <div className="mb-2 flex items-center gap-2 text-blue">
-                <ClipboardList aria-hidden className="h-5 w-5" />
-                <span className="text-[14px] font-extrabold">朝礼で指示された作業</span>
-              </div>
-              <div className="space-y-2">
-                {plan.map((item, i) => {
-                  const proc = processes.find((x) => x.no === item.processNo);
-                  if (!proc) return null;
-                  const on = pick?.kind === "plan" && pick.index === i;
-                  const doneMin = rows.filter((r) => r.jobNo === item.jobNo && r.processNo === item.processNo).reduce((sum, r) => sum + (r.end - r.start), 0);
-                  return (
-                    <button
-                      key={`${item.jobNo}-${item.processNo}`}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => choose({ kind: "plan", index: i })}
-                      className={`flex min-h-[60px] w-full items-center gap-3 rounded-btn border px-3 py-2.5 text-left transition-colors motion-reduce:transition-none ${
-                        on ? TONE.blue.on : "border-line bg-white text-ink"
-                      }`}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-extrabold">
-                          {proc.no} {proc.name}
-                        </span>
-                        <span className="block text-[12px] opacity-80">
-                          工番 {item.jobNo} / 目安 {item.quantity} {proc.unit}
-                        </span>
-                      </span>
-                      {doneMin > 0 && (
-                        <span className={`flex-shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${on ? "bg-white text-blue" : "bg-teal-bg text-teal"}`}>
-                          入力済 {formatHours(doneMin)}h
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="rounded-btn border border-line bg-graybg p-3">
-              <div className="mb-2 text-[12px] font-bold text-ink-2">休憩・電話など</div>
-              <div className="grid grid-cols-2 gap-2">
-                {quickRows.map((q) => {
-                  const on = pick?.kind === "quick" && pick.key === q.key;
-                  return (
-                    <button key={q.key} type="button" aria-pressed={on} onClick={() => choose({ kind: "quick", key: q.key })} className={tintClass(on, CATEGORY_TONE[q.category])}>
-                      {q.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {pick && (
-              <div role="group" aria-labelledby="until-head" className="rounded-btn border-2 border-amber bg-amber-bg/70 p-3">
-                <div id="until-head" className="text-[15px] font-extrabold text-amber">
-                  {formatTime(start)} から、何時まででしたか
-                </div>
-                <p className="mb-2 text-[11px] text-ink-2">時刻を押すと、そのまま 1 行入ります。</p>
-                {pick.kind === "plan" && plan[pick.index] && (
-                  <div className="mb-2 flex items-center gap-2">
-                    <label htmlFor="planQuantity" className="text-[12px] font-bold text-ink-2">
-                      作業量
-                    </label>
-                    <select
-                      id="planQuantity"
-                      value={planQuantity === "" ? planRemaining(plan[pick.index]!) : planQuantity}
-                      onChange={(e) => setPlanQuantity(e.target.value)}
-                      className="input min-h-[44px] w-24 text-center text-[16px] font-extrabold text-purple"
-                    >
-                      <option value="0">書かない</option>
-                      {Array.from({ length: QUANTITY_MAX }, (_, n) => n + 1).map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="text-[12px] text-ink-2">
-                      {processes.find((x) => x.no === plan[pick.index]!.processNo)?.unit}(目安の残り。違うときだけ変える)
-                    </span>
-                  </div>
-                )}
-                <div className="grid grid-cols-4 gap-2">
-                  {timeOptions(start + STEP_MIN, limit).map((t) => (
-                    <button key={t} type="button" onClick={() => addPicked(t)} aria-label={`${formatTime(t)} まで`} className={`${tintClass(false, "amber")} bg-white`}>
-                      <span className="block text-[15px]">{formatTime(t)}</span>
-                      <span className="block text-[10px] font-medium opacity-80">{formatHours(t - start)}h</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
             <button
               type="button"
               aria-expanded={detailOpen}
               onClick={() => {
                 setDetailOpen(!detailOpen);
-                setPick(null);
               }}
               className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-btn border border-line bg-white px-3 text-left text-[13px] font-bold text-ink-2"
             >
