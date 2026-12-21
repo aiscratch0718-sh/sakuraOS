@@ -94,6 +94,21 @@ export function paperToRows(paper: PaperRow[], processes: Process[]): ReportRow[
   });
 }
 
+/**
+ * 開始をつなぐ: 1 行目は出勤の時刻、2 行目からは前の行の終了。
+ * 日報は空き時間なく書く決まりなので、開始は選ばせない。
+ */
+export function linkStarts(rows: PaperRow[], clockIn: number, clockOut: number): PaperRow[] {
+  const out: PaperRow[] = [];
+  rows.forEach((r, i) => {
+    const prevEnd = i === 0 ? clockIn : (out[i - 1]!.end ?? null);
+    const start = prevEnd !== null && prevEnd < clockOut ? prevEnd : null;
+    const end = r.end !== null && start !== null && r.end > start ? r.end : null;
+    out.push({ ...r, start, end });
+  });
+  return out;
+}
+
 type Field = "start" | "end" | "jobNo" | "processNo" | "content" | "quantity" | "memo";
 type Active = { row: number; field: Field };
 
@@ -143,17 +158,12 @@ export function PaperSheet({
   const [active, setActive] = useState<Active | null>(null);
 
   function setRow(index: number, next: Partial<PaperRow>, then: Field | null) {
-    const list = rows.map((r, i) => (i === index ? { ...r, ...next } : r));
-    // 終了を書いたら、次の行の開始に同じ時刻を入れておく(次の行が空のときだけ)
-    const following = list[index + 1];
-    if (next.end != null && next.end < clockOut && following && following.start === null) list[index + 1] = { ...following, start: next.end };
-    onChange(list);
+    onChange(linkStarts(rows.map((r, i) => (i === index ? { ...r, ...next } : r)), clockIn, clockOut));
     setActive(then ? { row: index, field: then } : null);
   }
 
   const current = active ? rows[active.row] : undefined;
   const process = current ? processes.find((p) => p.no === current.processNo) : undefined;
-  const prevEnd = active && active.row > 0 ? (rows[active.row - 1]?.end ?? null) : null;
 
   const cell = "border border-line p-0 align-middle";
   /** 用紙の記入例と同じ、書き方の見本(日報の行には数えない) */
@@ -211,13 +221,14 @@ export function PaperSheet({
                   <th scope="row" className={`${cell} w-8 bg-graybg text-center text-[12px] font-bold text-ink-2`}>
                     {i + 1}
                   </th>
-                  {(["start", "end"] as const).map((f) => (
-                    <td key={f} className={`${cell} w-[4.2rem]`}>
-                      <button type="button" aria-label={`${label} の${FIELD_LABEL[f]}`} onClick={() => setActive({ row: i, field: f })} className={tap(isOn(i, f))}>
-                        {r[f] === null ? <span className="text-ink-3">:</span> : formatTime(r[f]!)}
-                      </button>
-                    </td>
-                  ))}
+                  <td className={`${cell} w-[4.2rem] bg-graybg text-center text-[14px] font-bold text-ink-2`} title="開始は、前の行の終了が自動で入ります">
+                    {(r.start ?? (i === 0 ? clockIn : null)) === null ? <span className="text-ink-3">:</span> : formatTime(r.start ?? clockIn)}
+                  </td>
+                  <td className={`${cell} w-[4.2rem]`}>
+                    <button type="button" aria-label={`${label} の終了`} onClick={() => setActive({ row: i, field: "end" })} className={tap(isOn(i, "end"))}>
+                      {r.end === null ? <span className="text-ink-3">:</span> : formatTime(r.end)}
+                    </button>
+                  </td>
                   <td className={`${cell} w-[4.6rem]`}>
                     <button type="button" aria-label={`${label} の工番`} onClick={() => setActive({ row: i, field: "jobNo" })} className={tap(isOn(i, "jobNo"))}>
                       <span className="text-teal">{r.jobNo ?? ""}</span>
@@ -281,7 +292,7 @@ export function PaperSheet({
         </table>
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="text-[11px] text-ink-3">マスを押すと、下に選ぶ欄が出ます。表は横に動かせます(横向きやタブレットなら、全部が見えます)。</p>
+        <p className="text-[11px] text-ink-3">開始は、前の行の終了が自動で入ります(選ぶのは終了だけ)。マスを押すと、下に選ぶ欄が出ます。表は横に動かせます(横向きやタブレットなら、全部が見えます)。</p>
         <button
           type="button"
           onClick={() => onChange([...rows, blankRow()])}
@@ -315,14 +326,6 @@ export function PaperSheet({
               </button>
             </div>
 
-            {active.field === "start" && (
-              <TimeGrid
-                options={timeOptions(clockIn, clockOut - STEP_MIN)}
-                value={current.start}
-                suggest={current.start ?? prevEnd ?? (active.row === 0 ? clockIn : null)}
-                onPick={(t) => setRow(active.row, { start: t, end: current.end !== null && current.end > t ? current.end : null }, "end")}
-              />
-            )}
             {active.field === "end" && (
               <TimeGrid
                 options={timeOptions((current.start ?? clockIn) + STEP_MIN, clockOut)}
@@ -492,7 +495,7 @@ export function PaperSheet({
                 <button
                   type="button"
                   onClick={() => {
-                    onChange(rows.map((r, i) => (i === active.row ? { ...blankRow(), id: r.id } : r)));
+                    onChange(linkStarts(rows.map((r, i) => (i === active.row ? { ...blankRow(), id: r.id } : r)), clockIn, clockOut));
                     setActive(null);
                   }}
                   className={`${OPTION} border-red/40 text-red`}
