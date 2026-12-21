@@ -7,27 +7,40 @@
  *  - 工程: 紙の用紙「作業日報(製造部)」v3 の下に載っている一覧そのまま(100 番台 13 個と 901)。
  *          200 番台は「掲示の一覧」とあり用紙に載っていないので、ここには無い
  *  - 工番: 用紙の記入例に出てくる番号(S-101・S-087)と、見本として足した 1 つ。品名は架空
+ *  - 原単位(標準時間)・単価・等級: **見本の数字**。お客様のエクセル(工程別原価管理表)の値は、
+ *          このリポジトリに入れない(公開のリポジトリのため)。本物にするときはデータベースから読む
  */
 import type { WorkCategory } from "./timeline";
 
-export type Process = { no: number; name: string; unit: string };
+export type Process = {
+  no: number;
+  name: string;
+  unit: string;
+  /** 原単位(分/単位)。見本の数字 */
+  stdMinutes: number;
+};
 
 export const SAMPLE_PROCESSES: Process[] = [
-  { no: 101, name: "切断寸法出し", unit: "切断箇所" },
-  { no: 102, name: "切断", unit: "切断箇所" },
-  { no: 103, name: "穴あけ", unit: "箇所" },
-  { no: 104, name: "切り欠き", unit: "箇所" },
-  { no: 105, name: "一次組み", unit: "溶接口" },
-  { no: 106, name: "一次溶接", unit: "DB" },
-  { no: 107, name: "二次組み", unit: "溶接口" },
-  { no: 108, name: "二次溶接", unit: "DB" },
-  { no: 109, name: "寸法形状検査", unit: "本" },
-  { no: 110, name: "気密テスト", unit: "系統" },
-  { no: 111, name: "酸洗い・塗装", unit: "㎡" },
-  { no: 112, name: "養生合番書き込み", unit: "本" },
-  { no: 113, name: "積み込み出荷", unit: "回" },
-  { no: 901, name: "工場間の移動", unit: "回" },
+  { no: 101, name: "切断寸法出し", unit: "切断箇所", stdMinutes: 5 },
+  { no: 102, name: "切断", unit: "切断箇所", stdMinutes: 5 },
+  { no: 103, name: "穴あけ", unit: "箇所", stdMinutes: 10 },
+  { no: 104, name: "切り欠き", unit: "箇所", stdMinutes: 12 },
+  { no: 105, name: "一次組み", unit: "溶接口", stdMinutes: 15 },
+  { no: 106, name: "一次溶接", unit: "DB", stdMinutes: 3 },
+  { no: 107, name: "二次組み", unit: "溶接口", stdMinutes: 18 },
+  { no: 108, name: "二次溶接", unit: "DB", stdMinutes: 5 },
+  { no: 109, name: "寸法形状検査", unit: "本", stdMinutes: 25 },
+  { no: 110, name: "気密テスト", unit: "系統", stdMinutes: 60 },
+  { no: 111, name: "酸洗い・塗装", unit: "㎡", stdMinutes: 30 },
+  { no: 112, name: "養生合番書き込み", unit: "本", stdMinutes: 12 },
+  { no: 113, name: "積み込み出荷", unit: "回", stdMinutes: 120 },
+  { no: 901, name: "工場間の移動", unit: "回", stdMinutes: 30 },
 ];
+
+/** 見本の作業者(コード・等級・単価)。実在の方ではない */
+export type SampleWorker = { code: string; grade: string; rateYen: number };
+
+export const SAMPLE_WORKER: SampleWorker = { code: "W00", grade: "見習い", rateYen: 5000 };
 
 /** 900 番台(その他)は、工番を空欄にする決まり */
 export function needsJobNo(processNo: number): boolean {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireSession } from "@/server/auth/session";
-import { SAMPLE_JOBS, SAMPLE_PROCESSES, QUICK_ROWS } from "@/features/factory-report/sample-masters";
+import { SAMPLE_JOBS, SAMPLE_PROCESSES, SAMPLE_WORKER, QUICK_ROWS } from "@/features/factory-report/sample-masters";
 import { FactoryReportForm } from "./FactoryReportForm";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
  *
  * 紙の用紙「作業日報(製造部)」v3 と同じ項目を、スマホ(または工場に置くタブレット)から
  * 入れる形にしたもの。お客様に操作を見てもらうための見本で、データベースには保存しない。
+ * 流れは 3 段: 作業者が入力 → 工場長が確認 → 原価管理表(エクセルの「作業日報」シートと同じ列)。
  * 工程・工番の一覧も見本(src/features/factory-report/sample-masters.ts)。
  */
 export default async function FactoryReportSamplePage() {
@@ -22,6 +23,12 @@ export default async function FactoryReportSamplePage() {
     month: "long",
     day: "numeric",
     weekday: "short",
+  }).format(new Date());
+  const todayShort = new Intl.DateTimeFormat("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
   }).format(new Date());
 
   return (
@@ -37,7 +44,9 @@ export default async function FactoryReportSamplePage() {
 
       <FactoryReportForm
         today={today}
+        todayShort={todayShort}
         workerName={session.displayName}
+        worker={SAMPLE_WORKER}
         processes={SAMPLE_PROCESSES}
         jobs={SAMPLE_JOBS}
         quickRows={QUICK_ROWS}

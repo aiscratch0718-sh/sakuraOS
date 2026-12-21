@@ -17,7 +17,15 @@ import {
   type ReportRow,
   type WorkCategory,
 } from "@/features/factory-report/timeline";
-import { needsJobNo, type Job, type Process, type QuickRow } from "@/features/factory-report/sample-masters";
+import { autoChecks, toSheetRow } from "@/features/factory-report/cost";
+import {
+  needsJobNo,
+  type Job,
+  type Process,
+  type QuickRow,
+  type SampleWorker,
+} from "@/features/factory-report/sample-masters";
+import { ManagerView, SheetView, StageSteps, type Stage } from "./FactoryReportResult";
 
 /** 出勤・退勤として選べる範囲(5:00〜23:00) */
 const DAY_START = 5 * 60;
@@ -38,23 +46,32 @@ const CATEGORY_PILL: Record<WorkCategory, string> = {
 
 type Draft = {
   jobNo: string | null;
+  /** 工番が分からない(手順書: 工番を空欄にし、メモに現場名を書く) */
+  jobUnknown: boolean;
   processNo: number | null;
   end: number | null;
   quantity: string;
   category: WorkCategory;
   unexpected: boolean;
+  /** 思い出して書いた時間(手順書: メモに「推定」と書く) */
+  estimated: boolean;
   memo: string;
 };
 
 const EMPTY_DRAFT: Draft = {
   jobNo: null,
+  jobUnknown: false,
   processNo: null,
   end: null,
   quantity: "",
   category: "normal",
   unexpected: false,
+  estimated: false,
   memo: "",
 };
+
+/** 突発として書くのは 1 時間以上(手順書の決まり) */
+const UNEXPECTED_MIN = 60;
 
 const CHOICE_BASE =
   "min-h-[44px] rounded-btn border px-2 py-2 text-[13px] font-bold leading-tight transition-colors motion-reduce:transition-none";
@@ -63,13 +80,18 @@ const choiceClass = (on: boolean) =>
 
 export function FactoryReportForm({
   today,
+  todayShort,
   workerName,
+  worker,
   processes,
   jobs,
   quickRows,
 }: {
   today: string;
+  /** 原価管理表に入れる日付(2026/12/21 の形) */
+  todayShort: string;
   workerName: string;
+  worker: SampleWorker;
   processes: Process[];
   jobs: Job[];
   quickRows: QuickRow[];
@@ -79,7 +101,7 @@ export function FactoryReportForm({
   const [rows, setRows] = useState<ReportRow[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [stage, setStage] = useState<Stage>("input");
 
   const sorted = useMemo(() => sortRows(rows), [rows]);
   const gaps = useMemo(() => findGaps(clockIn, clockOut, rows), [clockIn, clockOut, rows]);
@@ -110,7 +132,10 @@ export function FactoryReportForm({
   function addRow() {
     if (!slot) return;
     if (!process) return setError("工程を選んでください。");
-    if (jobRequired && !draft.jobNo) return setError("工番を選んでください。");
+    if (jobRequired && !draft.jobNo && !draft.jobUnknown) return setError("工番を選んでください。");
+    if (jobRequired && draft.jobUnknown && draft.memo.trim() === "") {
+      return setError("工番が分からないときは、メモに現場名を書いてください。");
+    }
     if (end === null) return setError("終了の時刻を選んでください。");
     const quantity = draft.quantity.trim() === "" ? null : Number(draft.quantity);
     if (quantity !== null && (!Number.isFinite(quantity) || quantity < 0)) {
@@ -120,18 +145,18 @@ export function FactoryReportForm({
       id: crypto.randomUUID(),
       start: slot.start,
       end,
-      jobNo: jobRequired ? draft.jobNo : null,
+      jobNo: jobRequired && !draft.jobUnknown ? draft.jobNo : null,
       processNo: process.no,
       content: process.name,
       quantity: draft.category === "waiting" ? null : quantity,
       unit: process.unit,
       category: draft.category,
       unexpected: draft.unexpected,
-      memo: draft.memo.trim(),
+      memo: [draft.estimated ? "推定" : "", draft.memo.trim()].filter(Boolean).join(" "),
     };
     setRows((r) => [...r, row]);
     // 同じ工番の作業が続くことが多いので、工番だけ残す
-    setDraft({ ...EMPTY_DRAFT, jobNo: draft.jobNo });
+    setDraft({ ...EMPTY_DRAFT, jobNo: draft.jobUnknown ? null : draft.jobNo });
     setError(null);
   }
 
@@ -159,21 +184,51 @@ export function FactoryReportForm({
     setError(null);
   }
 
-  if (submitted) {
+  function reset() {
+    setRows([]);
+    setDraft(EMPTY_DRAFT);
+    setError(null);
+    setStage("input");
+  }
+
+  if (stage === "manager") {
+    const checks = autoChecks({
+      rows,
+      gapCount: gaps.length,
+      knownProcessNos: new Set(processes.map((p) => p.no)),
+      knownJobNos: new Set(jobs.map((j) => j.no)),
+    });
     return (
-      <SubmittedView
-        today={today}
-        workerName={workerName}
-        clockIn={clockIn}
-        clockOut={clockOut}
-        rows={sorted}
-        onEdit={() => setSubmitted(false)}
-        onReset={() => {
-          setRows([]);
-          setDraft(EMPTY_DRAFT);
-          setSubmitted(false);
-        }}
-      />
+      <>
+        <StageSteps stage={stage} />
+        <ManagerView
+          today={today}
+          workerName={workerName}
+          worker={worker}
+          clockIn={clockIn}
+          clockOut={clockOut}
+          rows={sorted}
+          checks={checks}
+          onBack={() => setStage("input")}
+          onApprove={() => setStage("sheet")}
+        />
+      </>
+    );
+  }
+
+  if (stage === "sheet") {
+    const std = new Map(processes.map((p) => [p.no, p.stdMinutes]));
+    return (
+      <>
+        <StageSteps stage={stage} />
+        <SheetView
+          dateLabel={todayShort}
+          workerName={workerName}
+          worker={worker}
+          rows={sorted.map((r) => toSheetRow(r, std, worker.rateYen))}
+          onReset={reset}
+        />
+      </>
     );
   }
 
@@ -181,8 +236,9 @@ export function FactoryReportForm({
 
   return (
     <div className="space-y-4">
+      <StageSteps stage={stage} />
       <p className="rounded-btn border border-amber/30 bg-amber-bg/50 px-3 py-2 text-[11px] leading-relaxed text-ink-2">
-        紙の作業日報と同じ項目を、スマホから入れる見本です。入れた内容は保存されません。工番と工程の一覧も見本です。
+        紙の作業日報と同じ項目を、スマホから入れる見本です。入れた内容は保存されません。工番・標準時間・単価も見本の数字です。
       </p>
 
       {/* 日付・氏名・出勤・退勤(用紙のいちばん上の欄) */}
@@ -192,6 +248,10 @@ export function FactoryReportForm({
           <dd className="font-bold text-ink">{today}</dd>
           <dt className="font-bold text-ink-3">氏名</dt>
           <dd className="text-ink">{workerName}</dd>
+          <dt className="font-bold text-ink-3">コード</dt>
+          <dd className="text-ink">
+            {worker.code}({worker.grade})
+          </dd>
         </dl>
         <div className="grid grid-cols-2 gap-3">
           <TimeSelect
@@ -305,14 +365,25 @@ export function FactoryReportForm({
                     <button
                       key={j.no}
                       type="button"
-                      aria-pressed={draft.jobNo === j.no}
-                      onClick={() => patch({ jobNo: j.no })}
-                      className={choiceClass(draft.jobNo === j.no)}
+                      aria-pressed={!draft.jobUnknown && draft.jobNo === j.no}
+                      onClick={() => patch({ jobNo: j.no, jobUnknown: false })}
+                      className={choiceClass(!draft.jobUnknown && draft.jobNo === j.no)}
                     >
                       {j.no}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    aria-pressed={draft.jobUnknown}
+                    onClick={() => patch({ jobUnknown: !draft.jobUnknown })}
+                    className={`${choiceClass(draft.jobUnknown)} col-span-3`}
+                  >
+                    工番が分からない
+                  </button>
                 </div>
+                {draft.jobUnknown && (
+                  <p className="mt-1 text-[11px] text-ink-3">工番は空欄で出します。下のメモに、現場名を書いてください。</p>
+                )}
               </ChoiceGroup>
             ) : (
               <p className="text-[11px] text-ink-3">900 番台の工程は、工番を書きません。</p>
@@ -386,10 +457,25 @@ export function FactoryReportForm({
               />
               突発の作業(1 時間以上の応援など)
             </label>
+            {draft.unexpected && end !== null && end - slot.start < UNEXPECTED_MIN && (
+              <p className="-mt-2 text-[11px] text-amber">
+                1 時間未満の突発は、書かなくてかまいません(元の作業の時間に含めます)。
+              </p>
+            )}
+
+            <label className="flex min-h-[44px] items-center gap-2 text-[13px] text-ink-2">
+              <input
+                type="checkbox"
+                checked={draft.estimated}
+                onChange={(e) => patch({ estimated: e.target.checked })}
+                className="h-5 w-5 accent-blue"
+              />
+              思い出して書いた(メモに「推定」と入ります)
+            </label>
 
             <div>
               <label htmlFor="memo" className="mb-1 block text-[11px] font-bold text-ink-2">
-                メモ(書きたいときだけ)
+                {draft.jobUnknown ? "メモ(現場名を書いてください)" : "メモ(書きたいときだけ)"}
               </label>
               <input
                 id="memo"
@@ -465,10 +551,10 @@ export function FactoryReportForm({
       <button
         type="button"
         disabled={!canSubmit}
-        onClick={() => setSubmitted(true)}
+        onClick={() => setStage("manager")}
         className="btn-teal w-full py-3 text-[15px] disabled:opacity-50"
       >
-        提出する(見本)
+        提出する
       </button>
       {!canSubmit && (
         <p className="text-center text-[11px] text-ink-3">出勤から退勤まで、すべての時間を埋めると提出できます。</p>
@@ -511,118 +597,6 @@ function TimeSelect({
           </option>
         ))}
       </select>
-    </div>
-  );
-}
-
-/** 提出したあとの画面。紙の用紙と同じ並びで見せる */
-function SubmittedView({
-  today,
-  workerName,
-  clockIn,
-  clockOut,
-  rows,
-  onEdit,
-  onReset,
-}: {
-  today: string;
-  workerName: string;
-  clockIn: number;
-  clockOut: number;
-  rows: ReportRow[];
-  onEdit: () => void;
-  onReset: () => void;
-}) {
-  const sum = totals(rows);
-  const byJob = totalsByJob(rows);
-  return (
-    <div className="space-y-4">
-      <div role="status" className="panel-pad flex items-start gap-3 border-emerald-200 bg-emerald-50">
-        <CircleCheck aria-hidden className="mt-0.5 h-6 w-6 flex-shrink-0 text-emerald-600" />
-        <div>
-          <div className="text-[14px] font-extrabold text-emerald-800">この内容で提出します(見本)</div>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-emerald-900">
-            本番では、この時点で工場長の確認待ちに入り、確認が済むと原価管理表に入ります。スキャンも転記も要りません。見本なので、いまは保存されません。
-          </p>
-        </div>
-      </div>
-
-      <section className="panel-pad space-y-3" aria-labelledby="paper-heading">
-        <h2 id="paper-heading" className="text-[13px] font-extrabold text-navy">
-          紙の用紙と同じ並び
-        </h2>
-        <dl className="grid grid-cols-[4rem_1fr] gap-y-1 text-[12px]">
-          <dt className="font-bold text-ink-3">日付</dt>
-          <dd>{today}</dd>
-          <dt className="font-bold text-ink-3">氏名</dt>
-          <dd>{workerName}</dd>
-          <dt className="font-bold text-ink-3">出勤・退勤</dt>
-          <dd>
-            {formatTime(clockIn)} 〜 {formatTime(clockOut)}
-          </dd>
-        </dl>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[34rem] border-collapse text-[11px]">
-            <thead>
-              <tr className="bg-graybg text-left text-ink-2">
-                {["No", "開始", "終了", "工番", "工程No", "作業内容", "作業量", "区分", "突発", "メモ"].map((h) => (
-                  <th key={h} scope="col" className="border border-line px-1.5 py-1 font-bold">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={r.id}>
-                  <td className="border border-line px-1.5 py-1">{i + 1}</td>
-                  <td className="border border-line px-1.5 py-1">{formatTime(r.start)}</td>
-                  <td className="border border-line px-1.5 py-1">{formatTime(r.end)}</td>
-                  <td className="border border-line px-1.5 py-1">{r.jobNo ?? ""}</td>
-                  <td className="border border-line px-1.5 py-1">{r.processNo ?? ""}</td>
-                  <td className="border border-line px-1.5 py-1">{r.content}</td>
-                  <td className="border border-line px-1.5 py-1">{r.quantity !== null ? `${r.quantity} ${r.unit}` : ""}</td>
-                  <td className="border border-line px-1.5 py-1">{CATEGORY_LABEL[r.category]}</td>
-                  <td className="border border-line px-1.5 py-1">{r.unexpected ? "○" : ""}</td>
-                  <td className="border border-line px-1.5 py-1">{r.memo}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="text-[11px] text-ink-3">表は横に動かせます。</p>
-      </section>
-
-      <section className="panel-pad space-y-2" aria-labelledby="cost-heading">
-        <h2 id="cost-heading" className="text-[13px] font-extrabold text-navy">
-          原価管理表に入る数字
-        </h2>
-        {byJob.length === 0 ? (
-          <p className="text-[12px] text-ink-3">工番の付いた作業がありません。</p>
-        ) : (
-          <ul className="space-y-1 text-[13px]">
-            {byJob.map((j) => (
-              <li key={j.jobNo} className="flex justify-between">
-                <span>工番 {j.jobNo}</span>
-                <span className="font-bold">{formatHours(j.minutes)} 時間</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="border-t border-line pt-2 text-[12px] text-ink-2">
-          働いた時間 {formatHours(sum.worked)} 時間のうち、工番に付く時間 {formatHours(sum.onJob)} 時間 / 手待ち{" "}
-          {formatHours(sum.byCategory.waiting)} 時間 / 間接 {formatHours(sum.byCategory.indirect)} 時間
-        </div>
-      </section>
-
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={onEdit} className="btn-ghost py-3 text-[13px]">
-          直す
-        </button>
-        <button type="button" onClick={onReset} className="btn-ghost py-3 text-[13px]">
-          はじめから
-        </button>
-      </div>
     </div>
   );
 }
