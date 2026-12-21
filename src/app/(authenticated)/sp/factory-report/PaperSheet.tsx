@@ -156,6 +156,8 @@ export function PaperSheet({
   const prevEnd = active && active.row > 0 ? (rows[active.row - 1]?.end ?? null) : null;
 
   const cell = "border border-line p-0 align-middle";
+  /** 用紙の記入例と同じ、書き方の見本(日報の行には数えない) */
+  const example = processes[0];
   const tap = (on: boolean) =>
     `flex min-h-[46px] w-full items-center justify-center px-1.5 text-[14px] font-bold ${on ? "bg-amber-bg text-navy ring-2 ring-inset ring-amber" : "text-navy"}`;
   const isOn = (row: number, field: Field) => active?.row === row && active.field === field;
@@ -174,6 +176,33 @@ export function PaperSheet({
             </tr>
           </thead>
           <tbody>
+            {example && (
+              <tr className="bg-graybg text-ink-3" data-example>
+                <th scope="row" className={`${cell} w-8 bg-amber-bg text-center text-[12px] font-extrabold text-amber`}>
+                  例
+                </th>
+                {[formatTime(clockIn), formatTime(clockIn + 120), jobs[0]?.no ?? "", String(example.no), example.name, "20", example.unit].map((v, n) => (
+                  <td key={n} className={`${cell} h-[46px] px-1.5 text-center text-[13px] font-medium italic`}>
+                    {v}
+                  </td>
+                ))}
+                <td className={`${cell} px-1`}>
+                  <div className="flex items-center justify-between gap-0.5">
+                    {CATEGORY_ORDER.map((c) => (
+                      <span
+                        key={c}
+                        className={`flex min-h-[40px] flex-1 items-center justify-center whitespace-nowrap rounded-full border-2 px-1 text-[12px] font-medium italic ${c === "normal" ? "border-ink-3" : "border-transparent"}`}
+                      >
+                        {c === "normal" && <span className="sr-only">○ </span>}
+                        {CATEGORY_LABEL[c]}
+                      </span>
+                    ))}
+                  </div>
+                </td>
+                <td className={cell} />
+                <td className={`${cell} px-1.5 text-left text-[11px] italic`}>書き方の見本です(押せません)</td>
+              </tr>
+            )}
             {rows.map((r, i) => {
               const proc = processes.find((p) => p.no === r.processNo);
               const label = `No.${i + 1}`;
