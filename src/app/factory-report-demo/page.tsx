@@ -4,6 +4,7 @@ import {
   QUICK_ROWS,
   SAMPLE_JOBS,
   SAMPLE_MEMBERS,
+  SAMPLE_PLAN,
   SAMPLE_PROCESSES,
   SAMPLE_SELF,
   SAMPLE_SITES,
@@ -40,6 +41,7 @@ export default function FactoryReportDemoPage() {
         dates={dates}
         self={{ ...SAMPLE_SELF, name: "見本 太郎" }}
         members={SAMPLE_MEMBERS}
+        plan={SAMPLE_PLAN}
         processes={SAMPLE_PROCESSES}
         jobs={SAMPLE_JOBS}
         quickRows={QUICK_ROWS}

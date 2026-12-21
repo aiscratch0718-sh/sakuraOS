@@ -5,6 +5,7 @@ import {
   QUICK_ROWS,
   SAMPLE_JOBS,
   SAMPLE_MEMBERS,
+  SAMPLE_PLAN,
   SAMPLE_PROCESSES,
   SAMPLE_SELF,
   SAMPLE_SITES,
@@ -48,6 +49,7 @@ export default async function FactoryReportSamplePage() {
         members={SAMPLE_MEMBERS}
         memoPresets={MEMO_PRESETS}
         sites={SAMPLE_SITES}
+        plan={SAMPLE_PLAN}
         processes={SAMPLE_PROCESSES}
         jobs={SAMPLE_JOBS}
         quickRows={QUICK_ROWS}

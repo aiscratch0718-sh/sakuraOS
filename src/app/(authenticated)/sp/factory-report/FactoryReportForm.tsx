@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, CircleAlert, CircleCheck, Copy, Minus, Plus, Trash2, Users } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, CircleCheck, ClipboardList, Copy, Minus, Plus, Trash2, Users } from "lucide-react";
 import {
   CATEGORY_LABEL,
   CATEGORY_ORDER,
@@ -23,6 +23,7 @@ import {
   needsJobNo,
   type ReportDate,
   type Job,
+  type PlanItem,
   type Process,
   type QuickRow,
   type SampleWorker,
@@ -106,7 +107,25 @@ const EMPTY_DRAFT: Draft = {
 
 /** 1 人ぶんの日報 */
 type DayReport = { clockIn: number; clockOut: number; rows: ReportRow[] };
-const EMPTY_REPORT: DayReport = { clockIn: DEFAULT_CLOCK_IN, clockOut: DEFAULT_CLOCK_OUT, rows: [] };
+/** 昼休憩は、初めから入れておく(違う日は消せる) */
+const LUNCH_ROW_ID = "lunch";
+const LUNCH_ROW: ReportRow = {
+  id: LUNCH_ROW_ID,
+  start: 12 * 60,
+  end: 13 * 60,
+  jobNo: null,
+  processNo: null,
+  content: "昼休憩",
+  quantity: null,
+  unit: "",
+  category: "break",
+  unexpected: false,
+  memo: "",
+};
+const EMPTY_REPORT: DayReport = { clockIn: DEFAULT_CLOCK_IN, clockOut: DEFAULT_CLOCK_OUT, rows: [LUNCH_ROW] };
+
+/** かんたん入力で、いま選んでいるもの(朝礼の指示 / 休憩・電話など) */
+type Pick = { kind: "plan"; index: number } | { kind: "quick"; key: string };
 
 /** 色の役割: 時間=橙 / 工程=青 / 工番=緑 / 作業量=紫。作業区分は CATEGORY_TONE */
 type Tone = "blue" | "teal" | "amber" | "purple" | "red" | "gray";
@@ -155,6 +174,7 @@ export function FactoryReportForm({
   dates,
   self,
   members,
+  plan,
   processes,
   jobs,
   quickRows,
@@ -167,6 +187,8 @@ export function FactoryReportForm({
   self: SampleWorker;
   /** 代わりに入れるときに選べる、班のメンバー */
   members: SampleWorker[];
+  /** 朝礼で指示された作業 */
+  plan: PlanItem[];
   processes: Process[];
   jobs: Job[];
   quickRows: QuickRow[];
@@ -182,6 +204,11 @@ export function FactoryReportForm({
   const [error, setError] = useState<string | null>(null);
   const [stage, setStage] = useState<Stage>("input");
   const [dateIndex, setDateIndex] = useState(0);
+  const [pick, setPick] = useState<Pick | null>(null);
+  /** 指示の作業量を変えたとき(空は、指示の目安のまま) */
+  const [planQuantity, setPlanQuantity] = useState("");
+  /** 指示にない作業などを、くわしく入れる欄を開いているか */
+  const [detailOpen, setDetailOpen] = useState(false);
   /** 工場長が工番を直した行 */
   const [fixedIds, setFixedIds] = useState<string[]>([]);
   const date = dates[dateIndex] ?? dates[0]!;
@@ -218,7 +245,10 @@ export function FactoryReportForm({
   }, [jobs, rows]);
 
   // 同じ内容を写せる相手(代わりに入れるとき、すでに行のある別の人)
-  const copySource = proxy && rows.length === 0 ? members.find((m) => m.code !== worker.code && (reports[m.code]?.rows.length ?? 0) > 0) : undefined;
+  const copySource =
+    proxy && rows.every((r) => r.id === LUNCH_ROW_ID)
+      ? members.find((m) => m.code !== worker.code && (reports[m.code]?.rows.some((r) => r.id !== LUNCH_ROW_ID) ?? false))
+      : undefined;
 
   function updateReport(next: Partial<DayReport>) {
     setReports((all) => ({ ...all, [worker.code]: { ...(all[worker.code] ?? EMPTY_REPORT), ...next } }));
@@ -299,6 +329,41 @@ export function FactoryReportForm({
     setFixedIds((ids) => [...ids, rowId]);
   }
 
+  /** 指示の作業量のうち、まだ入れていない分(同じ指示を 2 回に分けて入れても、二重に数えないように) */
+  function planRemaining(item: PlanItem): number {
+    const done = rows.filter((r) => r.jobNo === item.jobNo && r.processNo === item.processNo).reduce((sum, r) => sum + (r.quantity ?? 0), 0);
+    return Math.max(0, item.quantity - done);
+  }
+
+  /** かんたん入力: 選んだ作業を、押した時刻まで 1 行で入れる */
+  function addPicked(endAt: number) {
+    if (!pick) return;
+    const base = { id: crypto.randomUUID(), start, end: endAt, unexpected: false, memo: "" };
+    if (pick.kind === "plan") {
+      const item = plan[pick.index];
+      const proc = item ? processes.find((p) => p.no === item.processNo) : undefined;
+      if (!item || !proc) return;
+      const quantity = planQuantity === "" ? planRemaining(item) : Number(planQuantity);
+      updateReport({
+        rows: [...rows, { ...base, jobNo: item.jobNo, processNo: proc.no, content: proc.name, quantity: quantity > 0 ? quantity : null, unit: proc.unit, category: "normal" }],
+      });
+    } else {
+      const q = quickRows.find((x) => x.key === pick.key);
+      if (!q) return;
+      updateReport({ rows: [...rows, { ...base, jobNo: null, processNo: null, content: q.content, quantity: null, unit: "", category: q.category }] });
+    }
+    setPick(null);
+    setPlanQuantity("");
+    setDraft(EMPTY_DRAFT);
+  }
+
+  function choose(next: Pick) {
+    const same = pick !== null && JSON.stringify(pick) === JSON.stringify(next);
+    setPick(same ? null : next);
+    setPlanQuantity("");
+    setError(null);
+  }
+
   function copyFrom(source: SampleWorker) {
     const from = reports[source.code];
     if (!from) return;
@@ -306,6 +371,7 @@ export function FactoryReportForm({
   }
 
   function switchWorker(code: string) {
+    setPick(null);
     setActiveCode(code);
     setDraft(EMPTY_DRAFT);
     setError(null);
@@ -389,7 +455,7 @@ export function FactoryReportForm({
     <div className="space-y-4">
       <StageSteps stage={stage} />
       <p className="rounded-btn border border-amber/30 bg-amber-bg/50 px-3 py-2 text-[11px] leading-relaxed text-ink-2">
-        紙の作業日報と同じ項目を、スマホから入れる見本です。文字は打たず、押すだけで入ります。入れた内容は保存されません。工番・標準時間・単価も見本の数字です。
+        紙の作業日報と同じ内容を、スマホから入れる見本です。入れた内容は保存されません(名前・工番・数字は見本)。
       </p>
 
       {/* だれの分を入れるか */}
@@ -562,6 +628,116 @@ export function FactoryReportForm({
           </h2>
 
           <div className="space-y-3 p-3">
+            {/* かんたん入力: 朝礼の指示を押す → 終わった時刻を押す */}
+            <div className="rounded-btn border border-blue/30 bg-blue-bg/40 p-3">
+              <div className="mb-2 flex items-center gap-2 text-blue">
+                <ClipboardList aria-hidden className="h-5 w-5" />
+                <span className="text-[14px] font-extrabold">朝礼で指示された作業</span>
+              </div>
+              <div className="space-y-2">
+                {plan.map((item, i) => {
+                  const proc = processes.find((x) => x.no === item.processNo);
+                  if (!proc) return null;
+                  const on = pick?.kind === "plan" && pick.index === i;
+                  const doneMin = rows.filter((r) => r.jobNo === item.jobNo && r.processNo === item.processNo).reduce((sum, r) => sum + (r.end - r.start), 0);
+                  return (
+                    <button
+                      key={`${item.jobNo}-${item.processNo}`}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => choose({ kind: "plan", index: i })}
+                      className={`flex min-h-[60px] w-full items-center gap-3 rounded-btn border px-3 py-2.5 text-left transition-colors motion-reduce:transition-none ${
+                        on ? TONE.blue.on : "border-line bg-white text-ink"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-extrabold">
+                          {proc.no} {proc.name}
+                        </span>
+                        <span className="block text-[12px] opacity-80">
+                          工番 {item.jobNo} / 目安 {item.quantity} {proc.unit}
+                        </span>
+                      </span>
+                      {doneMin > 0 && (
+                        <span className={`flex-shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${on ? "bg-white text-blue" : "bg-teal-bg text-teal"}`}>
+                          入力済 {formatHours(doneMin)}h
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-btn border border-line bg-graybg p-3">
+              <div className="mb-2 text-[12px] font-bold text-ink-2">休憩・電話など</div>
+              <div className="grid grid-cols-2 gap-2">
+                {quickRows.map((q) => {
+                  const on = pick?.kind === "quick" && pick.key === q.key;
+                  return (
+                    <button key={q.key} type="button" aria-pressed={on} onClick={() => choose({ kind: "quick", key: q.key })} className={tintClass(on, CATEGORY_TONE[q.category])}>
+                      {q.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {pick && (
+              <div role="group" aria-labelledby="until-head" className="rounded-btn border-2 border-amber bg-amber-bg/70 p-3">
+                <div id="until-head" className="text-[15px] font-extrabold text-amber">
+                  {formatTime(start)} から、何時まででしたか
+                </div>
+                <p className="mb-2 text-[11px] text-ink-2">時刻を押すと、そのまま 1 行入ります。</p>
+                {pick.kind === "plan" && plan[pick.index] && (
+                  <div className="mb-2 flex items-center gap-2">
+                    <label htmlFor="planQuantity" className="text-[12px] font-bold text-ink-2">
+                      作業量
+                    </label>
+                    <select
+                      id="planQuantity"
+                      value={planQuantity === "" ? planRemaining(plan[pick.index]!) : planQuantity}
+                      onChange={(e) => setPlanQuantity(e.target.value)}
+                      className="input min-h-[44px] w-24 text-center text-[16px] font-extrabold text-purple"
+                    >
+                      <option value="0">書かない</option>
+                      {Array.from({ length: QUANTITY_MAX }, (_, n) => n + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-[12px] text-ink-2">
+                      {processes.find((x) => x.no === plan[pick.index]!.processNo)?.unit}(目安の残り。違うときだけ変える)
+                    </span>
+                  </div>
+                )}
+                <div className="grid grid-cols-4 gap-2">
+                  {timeOptions(start + STEP_MIN, limit).map((t) => (
+                    <button key={t} type="button" onClick={() => addPicked(t)} aria-label={`${formatTime(t)} まで`} className={`${tintClass(false, "amber")} bg-white`}>
+                      <span className="block text-[15px]">{formatTime(t)}</span>
+                      <span className="block text-[10px] font-medium opacity-80">{formatHours(t - start)}h</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              aria-expanded={detailOpen}
+              onClick={() => {
+                setDetailOpen(!detailOpen);
+                setPick(null);
+              }}
+              className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-btn border border-line bg-white px-3 text-left text-[13px] font-bold text-ink-2"
+            >
+              指示にない作業・手直し・工番が分からないとき
+              <ChevronDown aria-hidden className={`h-5 w-5 flex-shrink-0 transition-transform motion-reduce:transition-none ${detailOpen ? "rotate-180" : ""}`} />
+            </button>
+
+            {detailOpen && (
+              <div className="space-y-3">
             <Step n={1} tone="amber" label="時間" value={end !== null ? `${formatHours(end - start)} 時間` : undefined}>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -888,6 +1064,8 @@ export function FactoryReportForm({
               <Plus aria-hidden className="h-4 w-4" />
               この行を足す
             </button>
+              </div>
+            )}
           </div>
         </section>
       ) : (

@@ -112,3 +112,13 @@ export function recentDates(now: Date, days = 7): ReportDate[] {
     return { label: long.format(d), short: short.format(d) };
   });
 }
+
+/** 朝礼で工場長が指示した作業(手順書: 担当者ごとに 工番・工程No・作業量の目安 を伝える) */
+export type PlanItem = { jobNo: string; processNo: number; quantity: number };
+
+/** 見本の指示。本物にするときは、工場長が朝に入れた指示を、作業者ごとに読む */
+export const SAMPLE_PLAN: PlanItem[] = [
+  { jobNo: "S-101", processNo: 101, quantity: 20 },
+  { jobNo: "S-101", processNo: 102, quantity: 20 },
+  { jobNo: "S-101", processNo: 106, quantity: 28 },
+];
