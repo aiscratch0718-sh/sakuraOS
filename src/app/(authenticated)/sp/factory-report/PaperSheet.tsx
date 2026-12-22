@@ -293,7 +293,7 @@ export function PaperSheet({
         </table>
       </div>
       <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="text-[11px] text-ink-3">開始は、前の行の終了が自動で入ります(選ぶのは終了だけ)。マスを押すと、下に選ぶ欄が出ます。表は横に動かせます(横向きやタブレットなら、全部が見えます)。</p>
+        <p className="text-[11px] text-ink-3">開始は、前の行の終了が自動で入ります(選ぶのは終了だけ)。マスを押すと、下に選ぶ欄が出ます。<span className="md:hidden">表は横に動かせます(横向きやタブレットなら、全部が見えます)。</span></p>
         <button
           type="button"
           onClick={() => onChange([...rows, blankRow()])}
